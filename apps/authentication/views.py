@@ -5,6 +5,7 @@ from django.contrib.auth import logout
 from django.contrib.auth.models import User
 from allauth.socialaccount.models import SocialAccount
 from .models import UserProfile
+from .account_status import PENDING_MESSAGE
 
 
 def redirect_to_role_dashboard(request):
@@ -16,7 +17,7 @@ def redirect_to_role_dashboard(request):
     if profile.role == 'unassigned':
         return redirect('profile')
     if not profile.is_approved:
-        messages.warning(request, 'Your account is pending admin approval.')
+        messages.warning(request, PENDING_MESSAGE)
         return render(request, 'accounts/pending_approval.html', {'hide_sidebar': True})
 
     dashboard_urls = {

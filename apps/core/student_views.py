@@ -11,6 +11,7 @@ from .models import Student, InternshipRecord, MentorAssignment, AssessmentMarks
 from .decorators import student_required
 from .forms import InternshipForm, BreakForm
 from .display import user_name_with_role
+from .documents import internship_document_url
 from apps.core.calculations import calculate_student_consolidated_marks, calculate_student_internship_progress
 from apps.core.audit import log_action
 from apps.core.notifications import send_notification
@@ -152,13 +153,16 @@ def student_dashboard(request):
     return render(request, 'student/dashboard.html', context)
 
 @student_required
-def my_internships(request):
+def my_internships(request, invalid_form=None, editing_id=None):
     """View student's internships"""
     student = require_logged_in_student(request)
     if not student:
         return redirect('profile')
 
     internships = InternshipRecord.objects.filter(student=student).select_related('organisation').order_by('-start_date')
+    if not editing_id and request.method == 'GET' and request.GET.get('edit'):
+        editing_id = next((item.pk for item in internships if str(item.pk) == request.GET['edit']
+                           and item.created_by_id == request.user.pk), None)
     return render(request, 'student/internships.html', {
         'student': student,
         'internships': internships,
@@ -168,6 +172,8 @@ def my_internships(request):
         'verification_statuses': InternshipRecord.VERIFICATION_STATUS,
         'modes': (('offline', 'Offline'), ('online', 'Online'), ('hybrid', 'Hybrid')),
         'active_tab': 'my_internships',
+        'invalid_internship_form': invalid_form,
+        'edit_internship_id': editing_id,
     })
 
 @student_required
@@ -194,7 +200,11 @@ def internship_add(request):
             _notify_mentor_of_submission(student, internship)
             messages.success(request, 'Internship record submitted for faculty verification!')
             return redirect('my_internships')
-        return invalid_form_response(request, form)
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return invalid_form_response(request, form)
+        response = my_internships(request, invalid_form=form)
+        response.status_code = 400
+        return response
     return redirect('my_internships')
 
 @student_required
@@ -221,9 +231,9 @@ def internship_detail(request, pk):
         'completion_status': internship.get_completion_status_display(),
         'verification_status': internship.get_verification_status_display(),
         'submission_date': internship.submission_date.strftime('%d %b %Y') if internship.submission_date else '-',
-        'document': internship.supporting_document.url if internship.supporting_document else '',
-        'certificate': internship.certificate_upload.url if internship.certificate_upload else '',
-        'report': internship.report_upload.url if internship.report_upload else '',
+        'document': internship_document_url(internship, 'supporting_document'),
+        'certificate': internship_document_url(internship, 'certificate_upload'),
+        'report': internship_document_url(internship, 'report_upload'),
         'date_override': 'Yes' if internship.date_override_approved else 'No',
         'break_overlap': 'Yes' if internship.has_break_overlap else 'No',
         'overlapping_breaks': [
@@ -260,7 +270,6 @@ def internship_edit(request, pk):
         if form.is_valid():
             internship = form.save(commit=False)
             internship.verification_status = 'submitted'
-            internship.completion_status = 'pending'
             internship.verified_by = None
             internship.verified_at = None
             internship.updated_by = request.user
@@ -283,8 +292,12 @@ def internship_edit(request, pk):
             _notify_mentor_of_submission(student, internship)
             messages.success(request, 'Internship updated and submitted for faculty verification!')
             return redirect('my_internships')
-        return invalid_form_response(request, form)
-    return redirect('my_internships')
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return invalid_form_response(request, form)
+        response = my_internships(request, invalid_form=form, editing_id=internship.pk)
+        response.status_code = 400
+        return response
+    return redirect(f"{reverse('my_internships')}?edit={internship.pk}")
 
 @student_required
 def internship_delete(request, pk):

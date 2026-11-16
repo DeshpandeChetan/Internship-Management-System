@@ -1,6 +1,7 @@
 {% extends 'layout/base.html' %}
 
 {% block page_title %}Verify Internship{% endblock %}
+{% block extra_js %}{% include 'includes/internship_decision.html' %}{% endblock %}
 
 {% block content %}
 <div class="card">
@@ -24,9 +25,9 @@
                 <p><strong>Submitted:</strong> {{ internship.submission_date|date:"d M Y"|default:"-" }}</p>
                 <p><strong>Added By:</strong> {{ internship.created_by.get_full_name|default:internship.created_by.email|default:"-" }}</p>
                 <p><strong>Last Edited By:</strong> {{ internship.updated_by.get_full_name|default:internship.updated_by.email|default:"-" }}</p>
-                <p><strong>Certificate:</strong> {% if internship.certificate_upload %}<a href="{{ internship.certificate_upload.url }}" target="_blank">View certificate</a>{% else %}-{% endif %}</p>
-                <p><strong>Report:</strong> {% if internship.report_upload %}<a href="{{ internship.report_upload.url }}" target="_blank">View report</a>{% else %}-{% endif %}</p>
-                <p><strong>Other Document:</strong> {% if internship.supporting_document %}<a href="{{ internship.supporting_document.url }}" target="_blank">View uploaded file</a>{% else %}-{% endif %}</p>
+                <p><strong>Certificate:</strong> {% if internship.certificate_upload %}<a href="{% url 'internship_document_download' internship.pk 'certificate_upload' %}" target="_blank">Download certificate</a>{% else %}-{% endif %}</p>
+                <p><strong>Report:</strong> {% if internship.report_upload %}<a href="{% url 'internship_document_download' internship.pk 'report_upload' %}" target="_blank">Download report</a>{% else %}-{% endif %}</p>
+                <p><strong>Other Document:</strong> {% if internship.supporting_document %}<a href="{% url 'internship_document_download' internship.pk 'supporting_document' %}" target="_blank">Download supporting document</a>{% else %}-{% endif %}</p>
                 <p><strong>Overlaps Break:</strong> {% if internship.has_break_overlap %}Yes{% else %}No{% endif %}</p>
             </div>
         </div>
@@ -42,13 +43,13 @@
                     <textarea name="remarks" class="form-control" rows="3" placeholder="Add verification remarks or correction notes">{{ internship.remarks }}</textarea>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
-                    <button type="submit" name="action" value="verified" class="btn btn-success">
+                    <button type="button" data-internship-decision="verified" name="action" value="verified" class="btn btn-success">
                         <i class="fas fa-check"></i> Verified
                     </button>
                     <button type="submit" name="action" value="needs_correction" class="btn btn-warning">
                         <i class="fas fa-edit"></i> Needs Correction
                     </button>
-                    <button type="submit" name="action" value="rejected" class="btn btn-danger">
+                    <button type="button" data-internship-decision="rejected" name="action" value="rejected" class="btn btn-danger">
                         <i class="fas fa-times"></i> Rejected
                     </button>
                     <a href="{% url 'mentor_pending_verification' %}" class="btn btn-secondary">

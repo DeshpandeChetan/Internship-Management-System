@@ -1,0 +1,9 @@
+<div class="mb-3">
+    <h6 class="mb-2">Documents</h6>
+    {% for document in internship.documents %}
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2 text-break">
+        <span>{{ document.label }}: {{ document.name }}</span>
+        <a href="{{ document.url }}" class="btn btn-sm btn-outline-primary" download><i class="fas fa-download me-1" aria-hidden="true"></i>Download</a>
+    </div>
+    {% empty %}<span class="text-muted">No documents uploaded.</span>{% endfor %}
+</div>

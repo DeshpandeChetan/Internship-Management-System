@@ -10,7 +10,7 @@ from .models import (
     MentorAssignment, AssessmentMarks, AssessmentComponent, AssessmentConfiguration
 )
 from ..authentication.models import UserProfile
-from apps.authentication.validators import validate_mobile_number
+from apps.authentication.validators import validate_mobile_number, validate_student_email
 
 
 # ============================================
@@ -18,6 +18,7 @@ from apps.authentication.validators import validate_mobile_number
 # ============================================
 
 ALLOWED_DOCUMENT_EXTENSIONS = ('.pdf', '.jpg', '.jpeg', '.png', '.doc', '.docx')
+INTERNSHIP_DOCUMENT_EXTENSIONS = ALLOWED_DOCUMENT_EXTENSIONS + ('.xls', '.xlsx')
 ADMIN_MANAGED_ROLE_CHOICES = tuple(
     choice for choice in UserProfile.ROLE_CHOICES if choice[0] != 'student'
 )
@@ -79,6 +80,8 @@ class UserForm(forms.ModelForm):
     
     def clean_email(self):
         email = self.cleaned_data.get('email')
+        if self.instance._state.adding or email != self.instance.email:
+            validate_student_email(email)
         if User.objects.filter(email=email).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError("A user with this email already exists.")
         return email
@@ -167,6 +170,8 @@ class StudentForm(forms.ModelForm):
     
     def clean_email(self):
         email = self.cleaned_data.get('email')
+        if not self.instance.pk or self.instance._state.adding or email != self.instance.email:
+            validate_student_email(email)
         if Student.objects.filter(email=email).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError("A student with this email already exists.")
         return email
@@ -323,6 +328,17 @@ class StudentAcademicProfileForm(forms.ModelForm):
         return data
 
 
+class InternshipDecisionForm(forms.Form):
+    action = forms.ChoiceField(choices=(('verified', 'Verify'), ('rejected', 'Reject'), ('needs_correction', 'Needs Correction')))
+    remarks = forms.CharField(required=False, label='Note', widget=forms.Textarea(attrs={'class': 'form-control', 'rows': 3}))
+
+    def clean(self):
+        data = super().clean()
+        if data.get('action') in ('rejected', 'needs_correction') and not data.get('remarks'):
+            self.add_error('remarks', 'Please provide a reason for rejection.' if data['action'] == 'rejected' else 'Please mention what changes are required.')
+        return data
+
+
 class InternshipForm(forms.ModelForm):
     """Form for creating/editing internships"""
     class Meta:
@@ -358,6 +374,8 @@ class InternshipForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         self.student = kwargs.pop('student', None)
         super().__init__(*args, **kwargs)
+        for name in ('supporting_document', 'certificate_upload', 'report_upload'):
+            self.fields[name].widget.attrs['accept'] = ','.join(INTERNSHIP_DOCUMENT_EXTENSIONS)
         self.fields['organisation'].queryset = Organisation.objects.filter(is_active=True)
         student = self.student or getattr(self.instance, 'student', None)
         if student:
@@ -380,9 +398,10 @@ class InternshipForm(forms.ModelForm):
         if start_date and end_date and end_date < start_date:
             raise forms.ValidationError("End date must be after start date.")
 
-        validate_document_file(cleaned_data.get('supporting_document'))
-        validate_document_file(cleaned_data.get('certificate_upload'))
-        validate_document_file(cleaned_data.get('report_upload'))
+        for name in ('supporting_document', 'certificate_upload', 'report_upload'):
+            document = self.files.get(name)
+            if document and not document.name.lower().endswith(INTERNSHIP_DOCUMENT_EXTENSIONS):
+                self.add_error(name, 'Only PDF, JPG, JPEG, PNG, DOC, DOCX, XLS and XLSX files are allowed.')
 
         if date_override_approved and not date_override_reason:
             self.add_error('date_override_reason', "Please mention the approved override reason.")

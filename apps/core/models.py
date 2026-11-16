@@ -243,6 +243,16 @@ class InternshipRecord(RecyclableModel):
         return None
 
     @property
+    def documents(self):
+        from .documents import internship_documents
+        return internship_documents(self)
+
+    @property
+    def documents(self):
+        from .documents import internship_documents
+        return internship_documents(self)
+
+    @property
     def overlapping_breaks(self):
         if not self.start_date or not self.end_date:
             return BreakRecord.objects.none()

@@ -7,8 +7,12 @@ from . import mentor_views
 from . import evaluator_views
 from . import hod_views
 from . import recycle_views
+from .documents import download_internship_document
+from .documents import download_internship_document
 
 urlpatterns = [
+    path('internships/<uuid:pk>/documents/<str:field>/', download_internship_document, name='internship_document_download'),
+    path('internships/<uuid:pk>/documents/<str:field>/', download_internship_document, name='internship_document_download'),
     # Dashboard
     path('', views.dashboard_redirect, name='dashboard'),
     
@@ -52,6 +56,8 @@ urlpatterns = [
     path('admin/students/requests/<uuid:pk>/approve/', admin_views.student_request_approve, name='admin_student_request_approve'),
     path('admin/students/requests/<uuid:pk>/reject/', admin_views.student_request_reject, name='admin_student_request_reject'),
     path('admin/students/<uuid:pk>/', admin_views.student_detail, name='admin_student_detail'),
+    path('admin/students/<uuid:pk>/profile/', admin_views.student_detail, {'section': 'profile'}, name='admin_student_profile'),
+    path('admin/students/<uuid:pk>/internships/', admin_views.student_detail, {'section': 'internships'}, name='admin_student_internships'),
     path('admin/students/<uuid:pk>/edit/', admin_views.student_edit, name='admin_student_edit'),
     path('admin/students/<uuid:pk>/delete/', admin_views.student_delete, name='admin_student_delete'),
     path('admin/students/bulk-upload/', admin_views.bulk_upload_students, name='admin_bulk_upload_students'),

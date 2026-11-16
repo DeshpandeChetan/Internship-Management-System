@@ -342,8 +342,8 @@ class AdminCreationStateTests(TestCase):
     def test_admin_added_user_is_approved_and_can_reach_dashboard(self):
         from django.urls import reverse
         self.client.post(reverse('admin_user_add'), dict(first_name='New', last_name='Mentor',
-            email='newmentor@test.com', role='faculty_mentor', is_active='1'))
-        user = User.objects.get(email='newmentor@test.com')
+            email='newmentor@christuniversity.in', role='faculty_mentor', is_active='1'))
+        user = User.objects.get(email='newmentor@christuniversity.in')
         self.assertTrue(user.profile.is_active)
         self.assertTrue(user.profile.is_approved)
         self.client.force_login(user)
@@ -555,7 +555,7 @@ class StudentAndApprovalWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.internship.refresh_from_db()
         self.assertEqual(self.internship.verification_status, 'submitted')
-        self.assertEqual(self.internship.completion_status, 'pending')
+        self.assertEqual(self.internship.completion_status, 'completed')
         self.assertIsNone(self.internship.verified_by)
 
     def test_admin_student_internship_links_include_detail_and_verification(self):
@@ -567,6 +567,32 @@ class StudentAndApprovalWorkflowTests(TestCase):
         detail = self.client.get(reverse('admin_internship_detail', args=[self.internship.pk]))
         self.assertEqual(detail.json()['verification_status'], 'Verified')
         self.assertEqual(detail.json()['completion_status'], 'Completed')
+
+    def test_admin_student_details_serializes_regular_internships(self):
+        from django.urls import reverse
+        self.client.force_login(self.admin)
+        self.internship.internship_type = 'regular'
+        self.internship.internship_number = '1'
+        self.internship.save()
+        response = self.client.get(reverse('admin_student_detail', args=[self.student.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['consolidated_data']['regular_details'][0]['internship'], str(self.internship.pk))
+
+    def test_student_management_detail_pages_and_links(self):
+        from django.urls import reverse
+        self.client.force_login(self.admin)
+        for name, title in [('admin_student_profile', 'Personal &amp; Academic Details'),
+                            ('admin_student_internships', 'Mentor Verification Status')]:
+            url = reverse(name, args=[self.student.pk])
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, title)
+            self.assertContains(response, self.student.register_number)
+            listing = self.client.get(reverse('admin_students'))
+            self.assertContains(listing, f'href="{url}"')
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('admin_student_profile', args=[self.student.pk]))
+        self.assertEqual(response.status_code, 302)
 
     def test_delete_requires_post_and_ownership(self):
         from django.urls import reverse
@@ -632,7 +658,7 @@ class StudentAndApprovalWorkflowTests(TestCase):
         self.assertEqual(self.user.email, 'flow@test.com')
 
     def pending(self, suffix):
-        user = User.objects.create_user(f'pending{suffix}', f'pending{suffix}@test.com')
+        user = User.objects.create_user(f'pending{suffix}', f'pending{suffix}@law.christuniversity.in')
         UserProfile.objects.create(user=user, role='student')
         return user
 

@@ -1,5 +1,6 @@
 #Internship-Management-System\apps\authentication\models.py
 import uuid
+import hashlib
 from django.db import models
 from django.contrib.auth.models import User
 from .validators import validate_mobile_number
@@ -35,6 +36,19 @@ class UserProfile(RecyclableModel):
         """Check if user can login (active and approved)"""
         if self.deleted_at or (self.role == 'student' and getattr(getattr(self.user, 'student_profile', None), 'deleted_at', None)):
             return False
-        if self.role in ['admin', 'faculty_mentor', 'evaluator', 'hod']:
-            return self.is_active
         return self.is_active and self.is_approved
+
+    @classmethod
+    def pending_requests(cls):
+        return cls.objects.filter(is_approved=False, is_active=True, user__is_active=True).exclude(
+            user__student_profile__deleted_at__isnull=False,
+        )
+
+
+class BlockedLoginIdentity(models.Model):
+    """Legacy deletion hashes, retained without enforcing login restrictions."""
+    email_hash = models.CharField(max_length=64, unique=True)
+
+    @staticmethod
+    def key(email):
+        return hashlib.sha256(email.strip().lower().encode('utf-8')).hexdigest()

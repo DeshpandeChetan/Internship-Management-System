@@ -1,0 +1,63 @@
+<div class="modal fade" id="imsActionPopup" tabindex="-1" aria-labelledby="imsActionPopupTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 400px;">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title" id="imsActionPopupTitle">Confirm Action</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center py-4">
+                <i class="fas fa-exclamation-triangle fa-3x text-danger mb-3 d-block" aria-hidden="true"></i>
+                <p class="mb-1 fw-semibold text-break" id="imsActionPopupMessage"></p>
+            </div>
+            <div class="modal-footer justify-content-center gap-2">
+                <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal" id="imsActionPopupCancel">Cancel</button>
+                <button type="button" class="btn btn-danger px-4" id="imsActionPopupAccept">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    const element = document.getElementById('imsActionPopup');
+    const accept = document.getElementById('imsActionPopupAccept');
+    let resolveCurrent = null;
+    let accepted = false;
+    function open(message, confirmation) {
+        if (resolveCurrent) return Promise.resolve(false);
+        document.getElementById('imsActionPopupTitle').textContent = confirmation ? 'Confirm Action' : 'Notice';
+        document.getElementById('imsActionPopupMessage').textContent = message;
+        document.getElementById('imsActionPopupCancel').hidden = !confirmation;
+        accept.textContent = confirmation ? 'Confirm' : 'OK';
+        accepted = false;
+        const result = new Promise(resolve => { resolveCurrent = resolve; });
+        bootstrap.Modal.getOrCreateInstance(element).show();
+        return result;
+    }
+    accept.addEventListener('click', function () {
+        accepted = true;
+        bootstrap.Modal.getInstance(element).hide();
+    });
+    element.addEventListener('hidden.bs.modal', function () {
+        const resolve = resolveCurrent;
+        resolveCurrent = null;
+        if (resolve) resolve(accepted);
+    });
+    window.IMSPopup = {show: message => open(message, false), confirm: message => open(message, true)};
+    const confirmed = new WeakSet();
+    document.addEventListener('submit', function (event) {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        if (confirmed.delete(form)) return;
+        const submitter = event.submitter;
+        const message = (submitter && submitter.dataset.imsConfirm) || form.dataset.imsConfirm;
+        if (!message) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        window.IMSPopup.confirm(message).then(function (approved) {
+            if (!approved || !form.isConnected) return;
+            confirmed.add(form);
+            form.requestSubmit(submitter || undefined);
+        });
+    }, true);
+})();
+</script>

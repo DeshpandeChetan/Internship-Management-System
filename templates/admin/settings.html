@@ -164,13 +164,11 @@ function openAddBatchModal() {
 }
 
 function editProgramme(id) {
-    // Implement edit functionality via AJAX
-    alert('Edit programme: ' + id);
+    window.location.href = "{% url 'admin_programmes' %}";
 }
 
 function editBatch(id) {
-    // Implement edit functionality via AJAX
-    alert('Edit batch: ' + id);
+    window.location.href = "{% url 'admin_batches' %}";
 }
 </script>
 

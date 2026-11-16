@@ -5,7 +5,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const read = name => fs.readFileSync(path.join(__dirname, '../../templates/', name), 'utf8');
 const notifications = read('includes/notifications_script.html');
 const students = read('admin/students.html');
-const studentFunction = students.slice(students.indexOf('function viewStudent(id) {'), students.indexOf('function viewInternships(id) {'));
+const studentFunction = students.slice(students.indexOf('function viewStudent(id) {'), students.indexOf('function viewStudentInternship(id) {'));
+const studentModal = students.slice(students.indexOf('<div class="modal fade" id="viewModal"'), students.indexOf('<!-- Add Student Modal'));
 
 (async () => {
     const browser = await chromium.launch({headless: true, executablePath: process.env.IMS_BROWSER_PATH || undefined});
@@ -22,10 +23,10 @@ const studentFunction = students.slice(students.indexOf('function viewStudent(id
         });
         await page.goto('http://ims.test/');
         await page.setContent(`<div id="imsMessages"></div>
-            <div id="viewModal"><h5 class="modal-title"></h5><div id="viewModalBody"></div></div>
+            ${studentModal}
             <script>
             window.bootstrap = {
-                Modal: {getOrCreateInstance: el => ({show: () => el.classList.add('show')})},
+                Modal: {getOrCreateInstance: el => ({show: () => { el.classList.add('show'); el.removeAttribute('aria-hidden'); }})},
                 Toast: {getOrCreateInstance: el => ({show: () => el.classList.add('show')})}
             };
             window.viewStudentInternship = id => window.selectedInternship = id;
@@ -37,6 +38,9 @@ const studentFunction = students.slice(students.indexOf('function viewStudent(id
         assert.ok((await page.locator('#viewModalBody').textContent()).includes('selected@example.com'));
         await page.getByRole('button', {name: '1', exact: true}).click();
         assert.equal(await page.evaluate(() => window.selectedInternship), 'internship-1');
+        await page.evaluate(() => viewInternships('student-1'));
+        await page.getByRole('button', {name: '1', exact: true}).waitFor();
+        assert.equal(await page.locator('#viewModal .modal-title').textContent(), 'Student Details');
         await page.evaluate(() => IMSDetails.open('User Details', '/users/1/'));
         await page.getByText('selected-user@example.com', {exact: true}).waitFor();
         assert.equal(await page.locator('#viewModalBody img').count(), 0);

@@ -7,8 +7,8 @@
 <td>{{ item.label|capfirst }}</td><td>{{ item.record }}</td><td>{{ item.record.deleted_at|date:'d M Y H:i' }}</td>
 <td><div class="d-flex flex-wrap gap-2">
 <button type="button" class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#deleted{{ item.record.pk }}"><i class="fas fa-eye me-1"></i>View</button>
-<form method="post" action="{% url 'admin_deleted_restore' item.kind item.record.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-success"><i class="fas fa-trash-restore me-1"></i>Restore</button></form>
-<form method="post" action="{% url 'admin_deleted_permanent' item.kind item.record.pk %}" onsubmit="return confirm('Permanently delete this record? This cannot be undone.');">{% csrf_token %}<button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash me-1"></i>Delete Permanently</button></form>
+<form method="post" action="{% url 'admin_deleted_restore' item.kind item.record.pk %}" data-ims-confirm="Restore this record to its original module?">{% csrf_token %}<button class="btn btn-sm btn-outline-success"><i class="fas fa-trash-restore me-1"></i>Restore</button></form>
+<form method="post" action="{% url 'admin_deleted_permanent' item.kind item.record.pk %}" data-ims-confirm="Permanently delete this record? This cannot be undone.">{% csrf_token %}<button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash me-1"></i>Delete Permanently</button></form>
 </div></td></tr>{% empty %}<tr><td colspan="4" class="text-center">No deleted content.</td></tr>{% endfor %}</tbody></table></div>
 {% for item in records %}<div class="modal fade" id="deleted{{ item.record.pk }}" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
 <div class="modal-header"><h5 class="modal-title">{{ item.label|capfirst }} Details</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>

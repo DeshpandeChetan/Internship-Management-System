@@ -1,0 +1,63 @@
+{% extends 'layout/base.html' %}
+{% block page_title %}{% if section == 'profile' %}Student Details{% else %}Student Internships{% endif %}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="text-break"><h5 class="mb-1">{{ student.name }}</h5><span class="text-muted">{{ student.register_number }} &middot; {{ student.email }}</span></div>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'admin_students' %}"><i class="fas fa-arrow-left me-2"></i>Students</a>
+</div>
+<nav class="nav nav-tabs mb-4" aria-label="Student details">
+    <a class="nav-link {% if section == 'profile' %}active{% endif %}" href="{% url 'admin_student_profile' student.pk %}">Profile</a>
+    <a class="nav-link {% if section == 'internships' %}active{% endif %}" href="{% url 'admin_student_internships' student.pk %}">Internships</a>
+</nav>
+{% if section == 'profile' %}
+<section class="mb-4" aria-labelledby="academic-title">
+    <h6 id="academic-title" class="border-bottom pb-2">Personal &amp; Academic Details</h6>
+    <dl class="row text-break mb-0">
+        <dt class="col-sm-3">Mobile</dt><dd class="col-sm-9">{{ data.mobile }}</dd>
+        <dt class="col-sm-3">Department</dt><dd class="col-sm-9">{{ data.department }}</dd>
+        <dt class="col-sm-3">Programme</dt><dd class="col-sm-9">{{ data.programme }}</dd>
+        <dt class="col-sm-3">Batch</dt><dd class="col-sm-9">{{ data.batch }}</dd>
+        <dt class="col-sm-3">Degree Period</dt><dd class="col-sm-9">{{ data.degree_start_date }} &ndash; {{ data.degree_end_date }}</dd>
+        <dt class="col-sm-3">Status</dt><dd class="col-sm-9">{{ data.status }}</dd>
+        <dt class="col-sm-3">Current Mentor</dt><dd class="col-sm-9">{{ data.current_mentor }}</dd>
+        <dt class="col-sm-3">Remarks</dt><dd class="col-sm-9">{{ data.remarks|linebreaksbr }}</dd>
+    </dl>
+</section>
+{% include 'includes/internship_progress.html' %}
+<section class="mt-4">
+    <h6 class="border-bottom pb-2">Mentor Assignment History</h6>
+    <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Mentor</th><th>From</th><th>To</th><th>Level</th><th>Semester</th><th>Active</th></tr></thead><tbody>
+        {% for assignment in data.mentor_history %}<tr><td>{{ assignment.mentor }}</td><td>{{ assignment.effective_from }}</td><td>{{ assignment.effective_to }}</td><td>{{ assignment.level }}</td><td>{{ assignment.semester }}</td><td>{{ assignment.active|yesno:'Yes,No' }}</td></tr>{% empty %}<tr><td colspan="6">No mentor assignments.</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+<section class="mt-4">
+    <h6 class="border-bottom pb-2">Break History</h6>
+    {% for record in data.break_history %}<div class="border-bottom py-3 text-break">
+        <strong>{{ record.break_type }}</strong><div class="text-muted small mb-2">{{ record.period }}</div>
+        <dl class="row mb-0"><dt class="col-sm-3">Reason</dt><dd class="col-sm-9">{{ record.reason|linebreaksbr }}</dd><dt class="col-sm-3">Impact on Internship/Assessment</dt><dd class="col-sm-9">{{ record.impact|linebreaksbr }}</dd><dt class="col-sm-3">Remarks</dt><dd class="col-sm-9">{{ record.remarks|linebreaksbr }}</dd><dt class="col-sm-3">Affected Internships</dt><dd class="col-sm-9">{{ record.overlaps|join:', '|default:'None' }}</dd></dl>
+        {% if record.document %}<a href="{{ record.document }}" target="_blank" rel="noopener">Supporting document</a>{% endif %}
+    </div>{% empty %}<p class="text-muted">No breaks recorded.</p>{% endfor %}
+</section>
+<section class="mt-4"><h6 class="border-bottom pb-2">Assessment Summary</h6><dl class="row"><dt class="col-sm-3">Regular Average</dt><dd class="col-sm-9">{{ data.consolidated_data.regular_average }}</dd><dt class="col-sm-3">Assessment Score</dt><dd class="col-sm-9">{{ data.consolidated_data.assessment_score|default_if_none:'Pending' }}</dd><dt class="col-sm-3">Final Score</dt><dd class="col-sm-9">{{ data.consolidated_data.final_score }}</dd><dt class="col-sm-3">Calculation</dt><dd class="col-sm-9">{{ data.consolidated_data.formula_used }}</dd></dl></section>
+{% else %}
+{% for internship in internships %}
+<section class="border-bottom pb-4 mb-4 text-break" id="internship-{{ internship.pk }}">
+    <div class="d-flex flex-wrap justify-content-between gap-2 mb-3"><h6 class="mb-0">Internship {{ internship.internship_number }} &middot; {{ internship.organisation.name }}</h6><span class="badge bg-light text-dark border">{{ internship.get_completion_status_display }}</span></div>
+    <dl class="row mb-0">
+        <dt class="col-sm-3">Type</dt><dd class="col-sm-9">{{ internship.get_internship_type_display }}</dd>
+        <dt class="col-sm-3">Period</dt><dd class="col-sm-9">{{ internship.start_date|date:'d M Y' }} &ndash; {{ internship.end_date|date:'d M Y' }} ({{ internship.duration }} days)</dd>
+        <dt class="col-sm-3">Mentor Verification Status</dt><dd class="col-sm-9">{{ internship.get_verification_status_display }}</dd>
+        <dt class="col-sm-3">Verified By</dt><dd class="col-sm-9">{% if internship.verified_by %}{{ internship.verified_by.get_full_name|default:internship.verified_by.email }}{% else %}-{% endif %}{% if internship.verified_at %} &middot; {{ internship.verified_at|date:'d M Y H:i' }}{% endif %}</dd>
+        <dt class="col-sm-3">Mode</dt><dd class="col-sm-9">{{ internship.get_mode_display }}</dd>
+        <dt class="col-sm-3">Semester</dt><dd class="col-sm-9">{{ internship.related_semester|default:'-' }}</dd>
+        <dt class="col-sm-3">Academic Phase</dt><dd class="col-sm-9">{{ internship.academic_phase|default:'-' }}</dd>
+        <dt class="col-sm-3">Nature of Work</dt><dd class="col-sm-9">{{ internship.nature_of_work|default:'-'|linebreaksbr }}</dd>
+        <dt class="col-sm-3">Submission Date</dt><dd class="col-sm-9">{{ internship.submission_date|date:'d M Y'|default:'-' }}</dd>
+        <dt class="col-sm-3">Remarks</dt><dd class="col-sm-9">{{ internship.remarks|default:'-'|linebreaksbr }}</dd>
+        <dt class="col-sm-3">Date Override Approved</dt><dd class="col-sm-9">{{ internship.date_override_approved|yesno:'Yes,No' }}{% if internship.date_override_reason %}: {{ internship.date_override_reason }}{% endif %}</dd>
+        <dt class="col-sm-3">Documents</dt><dd class="col-sm-9 d-flex flex-wrap gap-3">{% if internship.supporting_document %}<a href="{% url 'internship_document_download' internship.pk 'supporting_document' %}" target="_blank" rel="noopener">Supporting document</a>{% endif %}{% if internship.certificate_upload %}<a href="{% url 'internship_document_download' internship.pk 'certificate_upload' %}" target="_blank" rel="noopener">Certificate</a>{% endif %}{% if internship.report_upload %}<a href="{% url 'internship_document_download' internship.pk 'report_upload' %}" target="_blank" rel="noopener">Report</a>{% endif %}{% if not internship.supporting_document and not internship.certificate_upload and not internship.report_upload %}None{% endif %}</dd>
+    </dl>
+</section>
+{% empty %}<p class="text-muted">No internships have been added for this student.</p>{% endfor %}
+{% endif %}
+{% endblock %}

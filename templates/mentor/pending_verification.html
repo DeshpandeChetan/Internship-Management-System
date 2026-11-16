@@ -51,9 +51,9 @@
                         <td>{{ internship.organisation.name }}</td>
                         <td>{{ internship.start_date|date:"d M Y" }} - {{ internship.end_date|date:"d M Y" }}</td>
                         <td>
-                            {% if internship.certificate_upload %}<a href="{{ internship.certificate_upload.url }}" target="_blank">Certificate</a>{% endif %}
-                            {% if internship.report_upload %}{% if internship.certificate_upload %}<br>{% endif %}<a href="{{ internship.report_upload.url }}" target="_blank">Report</a>{% endif %}
-                            {% if internship.supporting_document %}{% if internship.certificate_upload or internship.report_upload %}<br>{% endif %}<a href="{{ internship.supporting_document.url }}" target="_blank">Other</a>{% endif %}
+                            {% if internship.certificate_upload %}<a href="{% url 'internship_document_download' internship.pk 'certificate_upload' %}" target="_blank">Certificate</a>{% endif %}
+                            {% if internship.report_upload %}{% if internship.certificate_upload %}<br>{% endif %}<a href="{% url 'internship_document_download' internship.pk 'report_upload' %}" target="_blank">Report</a>{% endif %}
+                            {% if internship.supporting_document %}{% if internship.certificate_upload or internship.report_upload %}<br>{% endif %}<a href="{% url 'internship_document_download' internship.pk 'supporting_document' %}" target="_blank">Other</a>{% endif %}
                             {% if not internship.certificate_upload and not internship.report_upload and not internship.supporting_document %}-{% endif %}
                         </td>
                         <td>
@@ -70,7 +70,7 @@
                                     <li>
                                         <form method="post" action="{% url 'mentor_verify_internship' internship.id %}">
                                             {% csrf_token %}
-                                            <button type="submit" name="action" value="verified" class="dropdown-item">
+                                            <button type="button" data-internship-decision="verified" name="action" value="verified" class="dropdown-item">
                                                 <i class="fas fa-check text-success me-2"></i> Verify
                                             </button>
                                         </form>
@@ -83,7 +83,7 @@
                                     <li>
                                         <form method="post" action="{% url 'mentor_verify_internship' internship.id %}">
                                             {% csrf_token %}
-                                            <button type="submit" name="action" value="rejected" class="dropdown-item">
+                                            <button type="button" data-internship-decision="rejected" name="action" value="rejected" class="dropdown-item">
                                                 <i class="fas fa-times text-danger me-2"></i> Reject
                                             </button>
                                         </form>
@@ -115,9 +115,9 @@
                                                 <p><strong>Completion:</strong> {{ internship.get_completion_status_display }}</p>
                                                 <p><strong>Verification:</strong> {{ internship.get_verification_status_display }}</p>
                                                 <p><strong>Submitted:</strong> {{ internship.submission_date|date:"d M Y"|default:"-" }}</p>
-                                                <p><strong>Certificate:</strong> {% if internship.certificate_upload %}<a href="{{ internship.certificate_upload.url }}" target="_blank">View certificate</a>{% else %}-{% endif %}</p>
-                                                <p><strong>Report:</strong> {% if internship.report_upload %}<a href="{{ internship.report_upload.url }}" target="_blank">View report</a>{% else %}-{% endif %}</p>
-                                                <p><strong>Other Document:</strong> {% if internship.supporting_document %}<a href="{{ internship.supporting_document.url }}" target="_blank">View uploaded file</a>{% else %}-{% endif %}</p>
+                                                <p><strong>Certificate:</strong> {% if internship.certificate_upload %}<a href="{% url 'internship_document_download' internship.pk 'certificate_upload' %}" target="_blank">Download certificate</a>{% else %}-{% endif %}</p>
+                                                <p><strong>Report:</strong> {% if internship.report_upload %}<a href="{% url 'internship_document_download' internship.pk 'report_upload' %}" target="_blank">Download report</a>{% else %}-{% endif %}</p>
+                                                <p><strong>Other Document:</strong> {% if internship.supporting_document %}<a href="{% url 'internship_document_download' internship.pk 'supporting_document' %}" target="_blank">Download supporting document</a>{% else %}-{% endif %}</p>
                                                 <p><strong>Overlaps Break:</strong> {% if internship.has_break_overlap %}Yes{% else %}No{% endif %}</p>
                                             </div>
                                             <div class="col-12">
@@ -149,6 +149,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'includes/internship_decision.html' %}
 <script>
     function viewInternship(id) {
         fetch(`/dashboard/mentor/internships/${id}/`)
@@ -171,9 +172,9 @@
                         <div class="col-md-6">
                             <p><strong>Verification:</strong> ${data.verification_status}</p>
                             <p><strong>Submission Date:</strong> ${data.submission_date}</p>
-                            <p><strong>Certificate:</strong> ${data.certificate ? `<a href="${data.certificate}" target="_blank">View certificate</a>` : '-'}</p>
-                            <p><strong>Report:</strong> ${data.report ? `<a href="${data.report}" target="_blank">View report</a>` : '-'}</p>
-                            <p><strong>Other Document:</strong> ${data.document ? `<a href="${data.document}" target="_blank">View uploaded file</a>` : '-'}</p>
+                            <p><strong>Certificate:</strong> ${data.certificate ? `<a href="${data.certificate}" target="_blank">Download certificate</a>` : '-'}</p>
+                            <p><strong>Report:</strong> ${data.report ? `<a href="${data.report}" target="_blank">Download report</a>` : '-'}</p>
+                            <p><strong>Other Document:</strong> ${data.document ? `<a href="${data.document}" target="_blank">Download supporting document</a>` : '-'}</p>
                             <p><strong>Date Override:</strong> ${data.date_override}</p>
                             <p><strong>Overlaps Break:</strong> ${data.break_overlap}</p>
                             <p><strong>Nature of Work:</strong> ${data.nature_of_work}</p>

@@ -1,0 +1,51 @@
+<div class="modal fade" id="internshipDecisionModal" tabindex="-1" data-bs-backdrop="static" aria-labelledby="internshipDecisionTitle">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header text-white bg-success">
+                <h5 class="modal-title" id="internshipDecisionTitle">Confirm Verification</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action">
+                <div class="modal-body">
+                    <p id="internshipDecisionMessage"></p>
+                    <label class="form-label" for="internshipDecisionNote">Note <span id="internshipDecisionRequired">(optional)</span></label>
+                    <textarea name="remarks" id="internshipDecisionNote" class="form-control" rows="4"></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success" id="internshipDecisionSubmit">Confirm Verification</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    const modal = document.getElementById('internshipDecisionModal');
+    const form = modal.querySelector('form');
+    document.addEventListener('click', function (event) {
+        const trigger = event.target.closest('[data-internship-decision]');
+        if (!trigger) return;
+        const source = trigger.closest('form');
+        const rejecting = trigger.dataset.internshipDecision === 'rejected';
+        form.reset();
+        form.querySelectorAll('.ajax-invalid-feedback, .ims-form-errors').forEach(element => element.remove());
+        form.querySelectorAll('.is-invalid').forEach(element => { element.classList.remove('is-invalid'); element.removeAttribute('aria-invalid'); });
+        form.action = source.action;
+        form.elements.action.value = trigger.dataset.internshipDecision;
+        const note = form.elements.remarks;
+        note.required = rejecting;
+        note.value = source.querySelector('textarea[name="remarks"]')?.value || '';
+        document.getElementById('internshipDecisionRequired').textContent = rejecting ? '(required)' : '(optional)';
+        document.getElementById('internshipDecisionTitle').textContent = rejecting ? 'Confirm Rejection' : 'Confirm Verification';
+        document.getElementById('internshipDecisionMessage').textContent = rejecting ? 'Reject this internship?' : 'Verify this internship?';
+        const submit = document.getElementById('internshipDecisionSubmit');
+        submit.textContent = rejecting ? 'Confirm Rejection' : 'Confirm Verification';
+        submit.className = rejecting ? 'btn btn-danger' : 'btn btn-success';
+        modal.querySelector('.modal-header').className = 'modal-header text-white ' + (rejecting ? 'bg-danger' : 'bg-success');
+        bootstrap.Modal.getOrCreateInstance(modal).show();
+    });
+})();
+</script>

@@ -1,5 +1,6 @@
 from django.shortcuts import redirect
 from django.contrib import messages
+from .account_status import account_status_message
 
 class UserApprovalMiddleware:
     """Middleware to check if user is approved before accessing pages"""
@@ -9,13 +10,11 @@ class UserApprovalMiddleware:
 
     def __call__(self, request):
         if request.user.is_authenticated:
-            if hasattr(request.user, 'profile'):
-                profile = request.user.profile
-                if not profile.can_login():
-                    # Logout the user and show message
-                    from django.contrib.auth import logout
-                    logout(request)
-                    messages.error(request, 'Your account is pending admin approval or has been deactivated. Please contact administrator.')
-                    return redirect('login')
+            status = account_status_message(request.user)
+            if status:
+                from django.contrib.auth import logout
+                logout(request)
+                messages.error(request, status)
+                return redirect('login')
         response = self.get_response(request)
         return response

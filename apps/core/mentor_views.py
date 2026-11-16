@@ -7,6 +7,8 @@ from django.db.models import Count
 from .models import Student, InternshipRecord, MentorAssignment, AssessmentMarks
 from .decorators import mentor_required
 from .display import user_name_with_role
+from .documents import internship_document_url
+from .forms import InternshipDecisionForm
 from apps.core.audit import log_action
 from apps.core.notifications import send_notification, send_bulk_notification
 from apps.core.calculations import calculate_student_internship_progress
@@ -188,15 +190,12 @@ def verify_internship(request, pk):
     """Verify an internship"""
     internship = get_assigned_internship_or_404(request, pk)
     if request.method == 'POST':
-        action = request.POST.get('action')
-        if action not in ['verified', 'needs_correction', 'rejected']:
-            messages.error(request, 'Please choose a valid verification action.')
-            return redirect('mentor_verify_internship', pk=internship.pk)
-
-        remarks = request.POST.get('remarks', '').strip()
-        if action == 'needs_correction' and not remarks:
-            messages.error(request, 'Please mention what changes are required.')
-            return redirect(request.META.get('HTTP_REFERER', 'mentor_pending_verification'))
+        form = InternshipDecisionForm(request.POST)
+        if not form.is_valid():
+            from .form_responses import invalid_form_response
+            return invalid_form_response(request, form)
+        action = form.cleaned_data['action']
+        remarks = form.cleaned_data['remarks']
 
         old_status = internship.verification_status
         internship.verification_status = action
@@ -268,9 +267,9 @@ def internship_detail(request, pk):
         'completion_status': internship.get_completion_status_display(),
         'verification_status': internship.get_verification_status_display(),
         'submission_date': internship.submission_date.strftime('%d %b %Y') if internship.submission_date else '-',
-        'document': internship.supporting_document.url if internship.supporting_document else '',
-        'certificate': internship.certificate_upload.url if internship.certificate_upload else '',
-        'report': internship.report_upload.url if internship.report_upload else '',
+        'document': internship_document_url(internship, 'supporting_document'),
+        'certificate': internship_document_url(internship, 'certificate_upload'),
+        'report': internship_document_url(internship, 'report_upload'),
         'date_override': 'Yes' if internship.date_override_approved else 'No',
         'date_override_reason': internship.date_override_reason or '-',
         'break_overlap': 'Yes' if internship.has_break_overlap else 'No',

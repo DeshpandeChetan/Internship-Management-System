@@ -1,0 +1,55 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const root = path.resolve(__dirname, '../..');
+const popup = fs.readFileSync(path.join(root, 'templates/includes/internship_decision.html'), 'utf8').replace('{% csrf_token %}', '<input type="hidden" name="csrfmiddlewaretoken" value="test">');
+const handler = fs.readFileSync(path.join(root, 'templates/includes/form_handling.html'), 'utf8');
+const css = fs.readFileSync(path.join(process.env.TEMP, 'ims-login-bootstrap.css'), 'utf8');
+const bootstrap = fs.readFileSync(path.join(process.env.TEMP, 'ims-table-bootstrap.js'), 'utf8');
+(async () => {
+    const browser = await chromium.launch({executablePath: process.env.IMS_BROWSER_PATH || undefined});
+    try {
+        const page = await browser.newPage({viewport: {width: 390, height: 844}});
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        let requests = 0;
+        let body = '';
+        await page.route('http://ims.test/**', route => {
+            if (route.request().method() !== 'POST') return route.fulfill({body: '<html><body></body></html>'});
+            requests++;
+            body = route.request().postData();
+            return route.fulfill({status: 400, contentType: 'application/json', body: JSON.stringify({errors: {remarks: ['Server-side note error']}})});
+        });
+        await page.goto('http://ims.test/');
+        await page.setContent(`<style>${css}</style><form action="/decision" method="post"><button type="button" data-internship-decision="verified">Verify</button><button type="button" data-internship-decision="rejected">Reject</button></form>`);
+        await page.addScriptTag({content: bootstrap});
+        await page.locator('body').evaluate((el, html) => el.insertAdjacentHTML('beforeend', html.replace(/<script>[\s\S]*<\/script>/, '')), popup);
+        await page.addScriptTag({content: popup.match(/<script>([\s\S]*)<\/script>/)[1]});
+        await page.addScriptTag({content: handler.match(/<script>([\s\S]*)<\/script>/)[1]});
+        await page.getByRole('button', {name: 'Verify', exact: true}).click();
+        assert.equal(await page.locator('#internshipDecisionNote').evaluate(el => el.required), false);
+        assert.equal(requests, 0);
+        await page.getByRole('button', {name: 'Confirm Verification', exact: true}).click();
+        await page.locator('.invalid-feedback').waitFor();
+        assert.equal(requests, 1);
+        assert.ok(body.includes('verified'));
+        await page.getByRole('button', {name: 'Cancel', exact: true}).click();
+        await page.locator('#internshipDecisionModal').waitFor({state: 'hidden'});
+        await page.getByRole('button', {name: 'Reject', exact: true}).click();
+        assert.equal(await page.locator('#internshipDecisionNote').evaluate(el => el.required), true);
+        await page.getByRole('button', {name: 'Confirm Rejection', exact: true}).click();
+        await page.locator('.invalid-feedback').waitFor();
+        assert.equal(requests, 1);
+        await page.locator('#internshipDecisionNote').fill('Please upload the correct certificate.');
+        await page.getByRole('button', {name: 'Confirm Rejection', exact: true}).click();
+        await page.getByText('Server-side note error', {exact: true}).waitFor();
+        assert.equal(requests, 2);
+        assert.ok(body.includes('rejected'));
+        assert.ok(body.includes('Please upload the correct certificate.'));
+        assert.equal(await page.locator('#internshipDecisionModal.show').count(), 1);
+        assert.equal(await page.locator('#internshipDecisionNote').inputValue(), 'Please upload the correct certificate.');
+        assert.deepEqual(errors, []);
+        console.log('Internship confirmation browser tests passed: optional approval note, required rejection note, retained modal and note.');
+    } finally { await browser.close(); }
+})().catch(error => {console.error(error); process.exitCode = 1;});

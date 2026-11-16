@@ -446,7 +446,7 @@ function viewAssignment(id) {
             modal.show();
         },
         error: function() {
-            alert('Error loading assignment details. Please try again.');
+            IMSPopup.show('Error loading assignment details. Please try again.');
         }
     });
 }
@@ -491,7 +491,7 @@ function editAssignment(id) {
         error: function(xhr, status, error) {
             console.error('Error loading assignment:', error);
             console.error('Response:', xhr.responseText);
-            alert('Error loading assignment details. Please try again.');
+            IMSPopup.show('Error loading assignment details. Please try again.');
             $('#editSubmitBtn').html('<i class="fas fa-save me-2"></i>Update Assignment');
             $('#editSubmitBtn').prop('disabled', false);
         }

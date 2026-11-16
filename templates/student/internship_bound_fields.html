@@ -1,0 +1,11 @@
+{{ form.non_field_errors }}
+<div class="row">
+{% for field in form %}
+    <div class="col-md-6 mb-3">
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+    </div>
+{% endfor %}
+</div>
+{% if form.instance.pk %}{% include 'includes/internship_documents.html' with internship=form.instance %}{% endif %}

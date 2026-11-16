@@ -265,7 +265,7 @@
                     <td>{{ student.name }}</td>
                     <td>{{ student.email }}</td>
                     <td>{{ student.department.name|default:"-" }}</td>
-                    <td>{{ student.programme.code|default:"-" }}</td>
+                    <td>{{ student.programme.name|default:"-" }}</td>
                     <td>{{ student.batch.name|default:"-" }}</td>
                     <td>
                         <span class="badge-status bg-{% if student.status == 'active' %}success{% elif student.status == 'completed' %}info{% elif student.status == 'on_break' %}warning{% else %}danger{% endif %} text-white">
@@ -279,9 +279,9 @@
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end">
                                 <li>
-                                    <button class="dropdown-item" onclick="viewStudent('{{ student.id }}')">
+                                    <a class="dropdown-item" href="{% url 'admin_student_profile' student.id %}">
                                         <i class="fas fa-eye text-info me-2"></i> View
-                                    </button>
+                                    </a>
                                 </li>
                                 <li>
                                     <button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#editStudentModal{{ student.id }}">
@@ -289,9 +289,9 @@
                                     </button>
                                 </li>
                                 <li>
-                                    <button class="dropdown-item" onclick="viewInternships('{{ student.id }}')">
+                                    <a class="dropdown-item" href="{% url 'admin_student_internships' student.id %}">
                                         <i class="fas fa-briefcase text-success me-2"></i> Internships
-                                    </button>
+                                    </a>
                                 </li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li>
@@ -434,10 +434,14 @@
 {% endfor %}
 
 <!-- View Student Modal (populated via JS in viewStudent()) -->
-<div class="modal fade" id="viewModal" tabindex="-1">
+<div class="modal fade" id="viewModal" tabindex="-1" aria-labelledby="studentDetailsTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg">
-        <div class="modal-content" id="viewModalBody">
-            <!-- Filled dynamically by viewStudent() -->
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="studentDetailsTitle">Student Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="viewModalBody"></div>
         </div>
     </div>
 </div>
@@ -543,7 +547,7 @@
                     <div class="mb-3">
                         <label class="form-label">CSV File</label>
                         <input type="file" name="csv_file" class="form-control" accept=".csv,.xlsx,.xls" required>
-                        <small class="text-muted">Required columns: register_number, name, email, programme_code, batch, degree_start_date, degree_end_date</small>
+                        <small class="text-muted">Required columns: register_number, name, email, programme_name, batch, degree_start_date, degree_end_date. Enter the programme name as listed in Programme Management and a batch belonging to that programme. Dates: YYYY-MM-DD. Optional mobile: exactly 10 digits. Older files using programme_code are still supported.</small>
                     </div>
                     <div class="alert alert-info">
                         <i class="fas fa-info-circle me-2"></i>

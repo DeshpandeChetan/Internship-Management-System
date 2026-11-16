@@ -54,12 +54,12 @@ class AccountAuthorizationTests(TestCase):
         from django.urls import reverse
 
         cases = [
-            ('student', True, False, True, 'pending admin approval', False),
+            ('student', True, False, True, 'requires admin approval', False),
             ('student', False, True, True, 'deactivated', False),
             ('faculty_mentor', False, True, True, 'deactivated', False),
             ('student', True, True, False, 'deactivated', False),
             ('student', True, True, True, None, True),
-            ('faculty_mentor', True, False, True, None, True),
+            ('faculty_mentor', True, False, True, 'requires admin approval', False),
         ]
         for index, (role, active, approved, user_active, status, allowed) in enumerate(cases):
             with self.subTest(role=role, active=active, approved=approved, user_active=user_active):
@@ -118,7 +118,7 @@ class CustomSocialAccountAdapterTests(TestCase):
     def test_existing_admin_created_user_is_linked_by_google_email(self, _send_mail):
         user = User.objects.create_user(
             username='mentor',
-            email='mentor@example.com',
+            email='mentor@christuniversity.in',
             first_name='Faculty',
             last_name='Mentor',
         )
@@ -128,7 +128,7 @@ class CustomSocialAccountAdapterTests(TestCase):
             is_active=True,
             is_approved=True,
         )
-        sociallogin = self._google_login('MENTOR@example.com')
+        sociallogin = self._google_login('MENTOR@christuniversity.in')
 
         self.adapter.pre_social_login(self.request, sociallogin)
 
@@ -146,7 +146,7 @@ class CustomSocialAccountAdapterTests(TestCase):
         self.assertTrue(user.profile.is_approved)
 
     def test_new_google_user_still_uses_existing_signup_flow(self):
-        sociallogin = self._google_login('new.student@example.com')
+        sociallogin = self._google_login('new.student@law.christuniversity.in')
 
         self.adapter.pre_social_login(self.request, sociallogin)
 

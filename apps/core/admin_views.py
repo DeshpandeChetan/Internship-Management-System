@@ -5,6 +5,8 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib import messages
 from django.core.paginator import Paginator
+from django.core.exceptions import ValidationError
+from .student_import import PROGRAMME_NAME_COLUMNS, REQUIRED_COLUMNS, student_from_upload_row
 from django.db.models import Count, Q, Avg, Sum
 from django.http import JsonResponse, HttpResponse
 from django.utils import timezone
@@ -13,6 +15,7 @@ from django.db import transaction
 import pandas as pd
 import json
 import csv
+import secrets
 from datetime import datetime
 
 # User model - Use the correct one
@@ -33,9 +36,11 @@ from .forms import (
 )
 from .decorators import admin_required
 from .display import user_name_with_role
+from .documents import internship_document_url
+from .forms import InternshipDecisionForm
 
 from apps.authentication.permissions import is_admin, is_dept_admin, is_hod
-from apps.authentication.validators import validate_mobile_number
+from apps.authentication.validators import validate_mobile_number, validate_student_email
 from apps.core.calculations import calculate_student_consolidated_marks, calculate_student_internship_progress
 from apps.core.report_generator import generate_excel_report, generate_pdf_report
 from apps.core.notifications import send_notification, send_bulk_notification
@@ -179,6 +184,7 @@ def user_list(request):
         'roles': ADMIN_MANAGED_ROLE_CHOICES,
         'departments': Department.objects.filter(is_active=True),
         'total_count': users.count(),
+        'pending_user_count': UserProfile.pending_requests().count(),
         'filter_values': {
             'role': role_filter,
             'search': search,
@@ -348,37 +354,35 @@ def bulk_upload_users(request):
                     email = row.get('EMAIL', '').strip().lower()
                     if not email:
                         raise ValueError("Email is required")
+                    validate_student_email(email)
                     
                     if User.objects.filter(email=email).exists():
                         raise ValueError(f"Email {email} already exists")
                     
                     phone_number = validate_mobile_number(row.get('PHONE', '').strip())
-                    password = User.objects.make_random_password()
-                    
-                    user = User.objects.create_user(
-                        username=email,
-                        email=email,
-                        first_name=row.get('FIRST_NAME', '').strip(),
-                        last_name=row.get('LAST_NAME', '').strip(),
-                        password=password,
-                        is_staff=False
-                    )
-                    
                     role = row.get('ROLE', '').strip().lower()
                     allowed_roles = [role_code for role_code, _ in ADMIN_MANAGED_ROLE_CHOICES]
                     if role not in allowed_roles:
                         raise ValueError("ROLE must be one of: " + ", ".join(allowed_roles))
                     
-                    UserProfile.objects.create(
-                        user=user,
-                        role=role,
-                        phone_number=phone_number,
-                        is_active=True,
-                        is_approved=True
-                    )
+                    with transaction.atomic():
+                        user = User.objects.create_user(
+                            username=email, email=email,
+                            first_name=row.get('FIRST_NAME', '').strip(),
+                            last_name=row.get('LAST_NAME', '').strip(),
+                            password=secrets.token_urlsafe(24), is_staff=False,
+                        )
+                        UserProfile.objects.update_or_create(
+                            user=user,
+                            defaults={'role': role, 'phone_number': phone_number,
+                                      'is_active': True, 'is_approved': True},
+                        )
                     
                     created_count += 1
                     
+                except ValidationError as e:
+                    field = 'phone' if getattr(e, 'code', None) == 'invalid_mobile' else 'email'
+                    failed_rows.append({'row': row_num, 'error': field + ': ' + ' '.join(e.messages)})
                 except Exception as e:
                     failed_rows.append({'row': row_num, 'error': str(e)})
             
@@ -387,6 +391,10 @@ def bulk_upload_users(request):
             
             if failed_rows:
                 messages.warning(request, f'Failed to create {len(failed_rows)} user(s)')
+                for failure in failed_rows[:20]:
+                    messages.error(request, f"Row {failure['row']}: {failure['error']}")
+                if len(failed_rows) > 20:
+                    messages.error(request, f"...and {len(failed_rows) - 20} more row(s) with errors.")
             
         except Exception as e:
             messages.error(request, f'Error processing file: {str(e)}')
@@ -404,10 +412,7 @@ def bulk_upload_users(request):
 @user_passes_test(is_admin)
 def pending_users(request):
     """View and approve pending user registrations (from Google Login)"""
-    pending_users = UserProfile.objects.filter(
-        is_approved=False,
-        is_active=True
-    ).select_related('user', 'department')
+    pending_users = UserProfile.pending_requests().select_related('user', 'department')
     
     context = {
         'active_tab': 'admin_pending_users',
@@ -426,6 +431,12 @@ def pending_user_decision(request, user_id):
     profile = get_object_or_404(UserProfile.objects.select_for_update(), user_id=user_id, is_approved=False)
     action = request.POST.get('action')
     if action == 'student':
+        if not hasattr(profile.user, 'student_profile'):
+            try:
+                validate_student_email(profile.user.email)
+            except ValidationError as exc:
+                messages.error(request, 'email: ' + ' '.join(exc.messages))
+                return redirect('admin_pending_users')
         profile.role = 'student'
         profile.save(update_fields=['role'])
         return student_request_approve(request, profile.pk)
@@ -508,8 +519,8 @@ def user_bulk_upload_sample(request):
     response['Content-Disposition'] = 'attachment; filename="user_bulk_upload_sample.csv"'
     writer = csv.writer(response)
     writer.writerow(['FIRST_NAME', 'LAST_NAME', 'EMAIL', 'PHONE', 'ROLE'])
-    writer.writerow(['Anita', 'Rao', 'anita.rao@example.com', '9876543210', 'faculty_mentor'])
-    writer.writerow(['Vikram', 'Menon', 'vikram.menon@example.com', '9876543211', 'evaluator'])
+    writer.writerow(['Anita', 'Rao', 'anita.rao@christuniversity.in', '9876543210', 'faculty_mentor'])
+    writer.writerow(['Vikram', 'Menon', 'vikram.menon@law.christuniversity.in', '9876543211', 'evaluator'])
     return response
 
 
@@ -545,6 +556,11 @@ def update_user_role(request, user_id):
         if role not in dict(UserProfile.ROLE_CHOICES):
             return HttpResponse('Invalid role.', status=400)
         if role == 'student' and not hasattr(profile.user, 'student_profile'):
+            try:
+                validate_student_email(profile.user.email)
+            except ValidationError as exc:
+                messages.error(request, 'email: ' + ' '.join(exc.messages))
+                return redirect('admin_manage_users')
             Student.objects.create(user=profile.user, email=profile.user.email,
                                    name=profile.user.get_full_name() or profile.user.email,
                                    register_number=f'PENDING-{profile.pk}', created_by=request.user)
@@ -659,6 +675,7 @@ def student_request_approve(request, pk):
             student = profile.user.student_profile
         else:
             base_register_number = f"PENDING-{str(profile.id)[:8].upper()}"
+            validate_student_email(profile.user.email)
             register_number = base_register_number
             counter = 1
             while Student.objects.filter(register_number=register_number).exists():
@@ -745,7 +762,7 @@ def student_edit(request, pk):
 
 @login_required
 @user_passes_test(is_admin)
-def student_detail(request, pk):
+def student_detail(request, pk, section=None):
     """View complete student profile with all records"""
     student = get_object_or_404(Student.objects.select_related('department', 'programme', 'batch'), pk=pk)
     internships = student.internships.select_related('organisation').all().order_by('internship_number')
@@ -753,8 +770,14 @@ def student_detail(request, pk):
     mentors = student.mentor_assignments.select_related('faculty_mentor__user').all().order_by('-effective_from')
     consolidated_data = calculate_student_consolidated_marks(student)
     internship_progress = calculate_student_internship_progress(student)
+    # Report calculations retain ORM instances; JSON consumers need identifiers.
+    for key in ('regular_details', 'top_n_details'):
+        consolidated_data[key] = [
+            {**item, 'internship': str(item['internship'].pk) if item.get('internship') else None}
+            for item in consolidated_data.get(key, [])
+        ]
 
-    return JsonResponse({
+    data = {
         'register_number': student.register_number,
         'name': student.name,
         'email': student.email,
@@ -816,7 +839,14 @@ def student_detail(request, pk):
         ],
         'consolidated_data': consolidated_data,
         'internship_progress': internship_progress,
-    })
+    }
+    if section:
+        return render(request, 'admin/student_record.html', {
+            'active_tab': 'admin_students', 'student': student, 'data': data,
+            'section': section, 'internships': internships,
+            'internship_progress': internship_progress,
+        })
+    return JsonResponse(data)
 
 
 @login_required
@@ -865,6 +895,20 @@ def bulk_upload_students(request):
 
         success_count = 0
         failed_rows = []
+        df.columns = [str(column).strip().lower() for column in df.columns]
+        missing_columns = [field for field in REQUIRED_COLUMNS if field not in df.columns]
+        if not any(field in df.columns for field in (*PROGRAMME_NAME_COLUMNS, 'programme_code')):
+            missing_columns.append('programme_name')
+        if missing_columns:
+            messages.error(request, 'Missing required column(s): ' + ', '.join(missing_columns) + '. Download the sample CSV template.')
+            return redirect('admin_students')
+        if df.columns.duplicated().any():
+            messages.error(request, 'Duplicate column headings found. Each column must have a unique heading.')
+            return redirect('admin_students')
+        if df.empty:
+            messages.error(request, 'The uploaded file contains no student rows. Add at least one student.')
+            return redirect('admin_students')
+
         seen_register_numbers = set()
         seen_emails = set()
         created_ids = []
@@ -875,41 +919,27 @@ def bulk_upload_students(request):
                 register_number = str(row['register_number']).strip()
                 email = str(row['email']).strip().lower()
 
-                if not register_number or not email:
-                    raise ValueError("register_number and email are required")
-
-                if register_number in seen_register_numbers or email in seen_emails:
-                    raise ValueError(f"Duplicate register_number/email within this file")
+                if register_number in seen_register_numbers:
+                    raise ValueError('register_number: Duplicate register number within this file.')
+                if email in seen_emails:
+                    raise ValueError('email: Duplicate email within this file.')
                 if Student.objects.filter(register_number=register_number).exists():
                     raise ValueError(f"register_number {register_number} already exists")
                 if Student.objects.filter(email__iexact=email).exists():
                     raise ValueError(f"email {email} already exists")
 
-                programme = Programme.objects.get(code=str(row['programme_code']).strip())
-                batch = Batch.objects.get(name=str(row['batch']).strip(), programme=programme)
+                student = student_from_upload_row(row, request.user)
 
                 with transaction.atomic():
-                    student = Student(
-                        register_number=register_number,
-                        name=row['name'],
-                        email=email,
-                        programme=programme,
-                        batch=batch,
-                        degree_start_date=pd.to_datetime(row['degree_start_date']).date(),
-                        degree_end_date=pd.to_datetime(row['degree_end_date']).date(),
-                        mobile=validate_mobile_number(str(row.get('mobile', '')).strip()),
-                        created_by=request.user,
-                    )
                     student.save()
 
                 seen_register_numbers.add(register_number)
                 seen_emails.add(email)
                 created_ids.append(student.id)
                 success_count += 1
-            except Programme.DoesNotExist:
-                failed_rows.append({'row': row_num, 'error': f"Programme code '{row.get('programme_code', '')}' not found"})
-            except Batch.DoesNotExist:
-                failed_rows.append({'row': row_num, 'error': f"Batch '{row.get('batch', '')}' not found for that programme"})
+            except ValidationError as e:
+                details = '; '.join(f"{field}: {' '.join(errors)}" for field, errors in e.message_dict.items())
+                failed_rows.append({'row': row_num, 'error': details})
             except Exception as e:
                 failed_rows.append({'row': row_num, 'error': str(e)})
 
@@ -940,11 +970,11 @@ def student_bulk_upload_sample(request):
     writer = csv.writer(response)
     writer.writerow([
         'register_number', 'name', 'email', 'mobile',
-        'programme_code', 'batch', 'degree_start_date', 'degree_end_date'
+        'programme_name', 'batch', 'degree_start_date', 'degree_end_date'
     ])
     writer.writerow([
-        'REG001', 'Priya Sharma', 'priya.sharma@example.com', '9876543212',
-        'BA.LLB', '2026 Batch', '2026-07-01', '2031-06-30'
+        'REG001', 'Priya Sharma', 'priya.sharma@law.christuniversity.in', '9876543212',
+        'Bachelor of Arts and Bachelor of Laws', '2026 Batch', '2026-07-01', '2031-06-30'
     ])
     return response
 
@@ -1398,9 +1428,9 @@ def internship_detail(request, pk):
         'completion_status': internship.get_completion_status_display(),
         'verification_status': internship.get_verification_status_display(),
         'submission_date': internship.submission_date.strftime('%d %b %Y') if internship.submission_date else '-',
-        'document': internship.supporting_document.url if internship.supporting_document else '',
-        'certificate': internship.certificate_upload.url if internship.certificate_upload else '',
-        'report': internship.report_upload.url if internship.report_upload else '',
+        'document': internship_document_url(internship, 'supporting_document'),
+        'certificate': internship_document_url(internship, 'certificate_upload'),
+        'report': internship_document_url(internship, 'report_upload'),
         'date_override': 'Yes' if internship.date_override_approved else 'No',
         'date_override_reason': internship.date_override_reason or '-',
         'break_overlap': 'Yes' if internship.has_break_overlap else 'No',
@@ -1422,14 +1452,11 @@ def internship_verify(request, pk):
     """Admin verification action for internship details."""
     internship = get_object_or_404(InternshipRecord, pk=pk)
     if request.method == 'POST':
-        action = request.POST.get('action')
-        if action not in ['verified', 'needs_correction', 'rejected']:
-            messages.error(request, 'Please choose a valid verification action.')
-            return redirect('admin_internships')
-        remarks = request.POST.get('remarks', '').strip()
-        if action == 'needs_correction' and not remarks:
-            messages.error(request, 'Please mention what changes are required.')
-            return redirect('admin_internships')
+        form = InternshipDecisionForm(request.POST)
+        if not form.is_valid():
+            return invalid_form_response(request, form)
+        action = form.cleaned_data['action']
+        remarks = form.cleaned_data['remarks']
         old_status = internship.verification_status
         internship.verification_status = action
         internship.verified_by = request.user

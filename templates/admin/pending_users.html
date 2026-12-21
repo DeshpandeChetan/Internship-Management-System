@@ -33,7 +33,7 @@
                             <form method="post" action="{% url 'admin_pending_user_decision' profile.user.id %}" class="d-flex flex-wrap gap-2">
                                 {% csrf_token %}
                                 <button name="action" value="student" class="btn btn-sm btn-success"><i class="fas fa-user-graduate me-1"></i>Approve as Student</button>
-                                <button name="action" value="faculty" class="btn btn-sm btn-primary"><i class="fas fa-user-check me-1"></i>Approve as User/Faculty</button>
+                                <button name="action" value="faculty" class="btn btn-sm btn-primary"><i class="fas fa-user-check me-1"></i>Approve as Faculty Evaluator</button>
                                 <button name="action" value="reject" class="btn btn-sm btn-danger" data-ims-confirm="Reject this registration?"><i class="fas fa-times me-1"></i>Reject</button>
                             </form>
                         </td>

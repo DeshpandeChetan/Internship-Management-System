@@ -79,14 +79,15 @@
                                     Actions
                                 </button>
                                 <ul class="dropdown-menu">
-                                    {% if mark.status != 'locked' %}
+                                    {% if mark.can_edit_current_user %}
                                     <li>
                                         <a class="dropdown-item" href="{% url 'evaluator_edit_marks' mark.id %}">
                                             <i class="fas fa-edit me-2"></i>Edit
                                         </a>
                                     </li>
+                                    {% elif user.profile.role == 'evaluator' %}<li><a class="dropdown-item" href="{% url 'faculty_marks_requests' %}"><i class="fas fa-unlock me-2"></i>Request Edit Access</a></li>
                                     {% endif %}
-                                    {% if mark.status == 'approved' %}
+                                    {% if mark.status == 'approved' and user.profile.role == 'admin' %}
                                     <li>
                                         <form method="post" action="{% url 'evaluator_lock_marks' mark.id %}">
                                             {% csrf_token %}

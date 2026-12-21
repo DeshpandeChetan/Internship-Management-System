@@ -119,9 +119,9 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
         # Role-based redirect
         role_redirects = {
             'admin': 'admin_dashboard',
-            'faculty_mentor': 'mentor_dashboard',
+
             'evaluator': 'evaluator_dashboard',
-            'hod': 'hod_dashboard',
+
             'student': 'student_dashboard',
         }
         return reverse(role_redirects.get(profile.role, 'student_dashboard'))

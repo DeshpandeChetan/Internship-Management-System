@@ -6,7 +6,8 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.views.decorators.http import require_GET
 
-from .models import InternshipRecord, MentorAssignment
+from .models import InternshipRecord
+from .evaluation_access import claimed_internships
 
 
 DOCUMENT_FIELDS = {'supporting_document': 'Supporting document', 'certificate_upload': 'Certificate', 'report_upload': 'Report'}
@@ -33,11 +34,8 @@ def download_internship_document(request, pk, field):
         raise Http404
     role = profile.role
     allowed = role == 'admin' or (role == 'student' and internship.student.user_id == request.user.pk)
-    if role == 'faculty_mentor':
-        allowed = MentorAssignment.objects.filter(student=internship.student, faculty_mentor=profile, is_active=True).exists()
-    elif role in ('evaluator', 'faculty_evaluator', 'hod'):
-        from .evaluator_views import _assessment_internships_for, _marks_for
-        allowed = _assessment_internships_for(request.user).filter(pk=pk).exists() or _marks_for(request.user).filter(internship_record=internship).exists()
+    if role == 'evaluator':
+        allowed = claimed_internships(request.user).filter(pk=pk).exists()
     if not allowed:
         raise Http404
     document = getattr(internship, field)
@@ -47,3 +45,27 @@ def download_internship_document(request, pk, field):
         return FileResponse(document.open('rb'), as_attachment=True, filename=PurePosixPath(document.name).name)
     except FileNotFoundError:
         raise Http404('Document not found.')
+
+
+@login_required
+@require_GET
+def protected_upload(request, directory, filename):
+    """Do not allow the public media route to bypass internship claim permissions."""
+    if '..' in PurePosixPath(filename).parts:
+        raise Http404
+    name = directory + '/' + filename
+    fields = {'internship_documents': 'supporting_document', 'internship_certificates': 'certificate_upload',
+              'internship_reports': 'report_upload'}
+    if directory in fields:
+        record = get_object_or_404(InternshipRecord, **{fields[directory]: name})
+        return download_internship_document(request, record.pk, fields[directory])
+    if directory == 'assessment_documents':
+        from .evaluator_views import _can_access_assessment, _marks_for
+        if not _can_access_assessment(request.user):
+            raise Http404
+        mark = get_object_or_404(_marks_for(request.user), supporting_document=name)
+        try:
+            return FileResponse(mark.supporting_document.open('rb'), as_attachment=True, filename=PurePosixPath(name).name)
+        except FileNotFoundError:
+            raise Http404
+    raise Http404

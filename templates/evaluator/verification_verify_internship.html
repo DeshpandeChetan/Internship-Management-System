@@ -9,6 +9,7 @@
         <h5>Verify Internship</h5>
     </div>
     <div class="card-body">
+        {% include 'includes/internship_slots.html' %}
         <div class="row">
             <div class="col-md-6">
                 <p><strong>Student:</strong> {{ internship.student.name }}</p>
@@ -52,7 +53,7 @@
                     <button type="button" data-internship-decision="rejected" name="action" value="rejected" class="btn btn-danger">
                         <i class="fas fa-times"></i> Rejected
                     </button>
-                    <a href="{% url 'mentor_pending_verification' %}" class="btn btn-secondary">
+                    <a href="{% url 'evaluator_pending_verification' %}" class="btn btn-secondary">
                         Cancel
                     </a>
                 </div>

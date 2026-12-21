@@ -1,0 +1,25 @@
+{% extends 'layout/base.html' %}
+{% block page_title %}Marks Edit Requests{% endblock %}
+{% block content %}
+<h6 class="mb-3">Submission Access</h6>
+<div class="table-responsive"><table class="table table-hover align-middle">
+<thead><tr><th>Student</th><th>Internship</th><th>Marks Access</th><th>Latest Request</th><th>Actions</th></tr></thead>
+<tbody>{% for row in rows %}<tr>
+<td>{{ row.state.internship.student.register_number }} - {{ row.state.internship.student.name }}</td>
+<td>{{ row.state.internship.get_internship_type_display }} {{ row.state.internship.internship_number }}</td>
+<td>{% if row.state.is_locked %}<span class="badge bg-secondary">Submitted - Locked</span>{% else %}<span class="badge bg-success">Editing Enabled</span>{% endif %}</td>
+<td>{% if row.latest %}{{ row.latest.get_status_display }}{% if row.latest.used_at %} (used){% endif %}{% else %}-{% endif %}</td>
+<td>{% if row.can_request %}<button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#requestMarks{{ row.state.pk }}">Request Edit Access</button>{% elif not row.state.is_locked %}<a class="btn btn-sm btn-outline-primary" href="{% url 'evaluator_enter_marks' row.state.internship_id %}">Enter Marks</a> <a class="btn btn-sm btn-outline-secondary" href="{% url 'evaluator_history' %}">Edit Existing Marks</a>{% else %}<span class="text-muted">Awaiting Admin decision</span>{% endif %}</td>
+</tr>{% empty %}<tr><td colspan="5">No marks submissions yet.</td></tr>{% endfor %}</tbody></table></div>
+{% for row in rows %}{% if row.can_request %}
+<div class="modal fade" id="requestMarks{{ row.state.pk }}" tabindex="-1" data-bs-backdrop="static"><div class="modal-dialog"><div class="modal-content">
+<div class="modal-header bg-primary text-white"><h5 class="modal-title">Request Marks Edit Access</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div>
+<form method="post" action="{% url 'request_marks_reopen' row.state.internship_id %}">{% csrf_token %}
+<div class="modal-body"><p>{{ row.state.internship.student.name }} - Internship {{ row.state.internship.internship_number }}</p><label for="requestReason{{ row.state.pk }}" class="form-label">Reason / Note (optional)</label><textarea class="form-control" id="requestReason{{ row.state.pk }}" name="reason" rows="3"></textarea></div>
+<div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Send Request</button></div>
+</form></div></div></div>{% endif %}{% endfor %}
+<h6 class="mt-4 mb-3">Request History</h6>
+<div class="table-responsive"><table class="table table-sm">
+<thead><tr><th>Internship</th><th>Requested On</th><th>Reason</th><th>Status</th><th>Admin Decision Date</th><th>Admin Note</th><th>Permission Used On</th></tr></thead>
+<tbody>{% for entry in history %}<tr><td>{{ entry.submission.internship.student.register_number }} / {{ entry.submission.internship.internship_number }}</td><td>{{ entry.requested_at|date:'d M Y H:i' }}</td><td class="text-break">{{ entry.reason|default:'-' }}</td><td>{{ entry.get_status_display }}</td><td>{{ entry.decided_at|date:'d M Y H:i'|default:'-' }}</td><td class="text-break">{{ entry.decision_note|default:'-' }}</td><td>{{ entry.used_at|date:'d M Y H:i'|default:'-' }}</td></tr>{% empty %}<tr><td colspan="7">No requests raised.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

@@ -4,7 +4,7 @@
 
 {% block content %}
 {% with role=user.profile.role %}
-{% if role == 'admin' or role == 'hod' %}
+{% if role == 'admin' %}
 <div class="card mb-3">
     <div class="card-header">
         <h6 class="mb-0"><i class="fas fa-filter me-2"></i>Report Filters</h6>
@@ -34,11 +34,11 @@
                 <input type="text" name="student_search" class="form-control form-control-sm" value="{{ request.GET.student_search }}" placeholder="e.g. REG001">
             </div>
             <div class="col-12 col-sm-6 col-md-3">
-                <label class="form-label small">Mentor</label>
-                <select name="mentor" class="form-select form-select-sm">
-                    <option value="">All Mentors</option>
-                    {% for mentor in filter_mentors %}
-                    <option value="{{ mentor.id }}" {% if request.GET.mentor == mentor.id|stringformat:"s" %}selected{% endif %}>{{ mentor.user.get_full_name|default:mentor.user.email }}</option>
+                <label class="form-label small">Faculty Evaluator</label>
+                <select name="evaluator" class="form-select form-select-sm">
+                    <option value="">All Evaluators</option>
+                    {% for faculty in filter_evaluators %}
+                    <option value="{{ faculty.user_id }}" {% if request.GET.evaluator == faculty.user_id|stringformat:"s" %}selected{% endif %}>{{ faculty.user.get_full_name|default:faculty.user.email }}</option>
                     {% endfor %}
                 </select>
             </div>
@@ -90,7 +90,7 @@
             </div>
             <div class="card-body">
                 <div class="row g-3">
-                    {% if role == 'admin' or role == 'hod' or role == 'student' %}
+                    {% if role == 'admin' or role == 'student' %}
                     <div class="col-md-4">
                         <div class="card h-100">
                             <div class="card-body text-center">
@@ -103,7 +103,7 @@
                         </div>
                     </div>
                     {% endif %}
-                    {% if role == 'admin' or role == 'hod' or role == 'faculty_mentor' or role == 'evaluator' or role == 'student' %}
+                    {% if role == 'admin' or role == 'evaluator' or role == 'evaluator' or role == 'student' %}
                     <div class="col-md-4">
                         <div class="card h-100">
                             <div class="card-body text-center">
@@ -116,7 +116,7 @@
                         </div>
                     </div>
                     {% endif %}
-                    {% if role == 'admin' or role == 'hod' %}
+                    {% if role == 'admin' %}
                     <div class="col-md-4">
                         <div class="card h-100">
                             <div class="card-body text-center">
@@ -129,15 +129,15 @@
                         </div>
                     </div>
                     {% endif %}
-                    {% if role == 'admin' or role == 'hod' or role == 'faculty_mentor' %}
+                    {% if role == 'admin' or role == 'evaluator' %}
                     <div class="col-md-4">
                         <div class="card h-100">
                             <div class="card-body text-center">
                                 <i class="fas fa-chalkboard-teacher fa-3x text-warning mb-3"></i>
-                                <h6>{% if role == 'faculty_mentor' %}My Assignment Report{% else %}Mentor-wise Report{% endif %}</h6>
-                                <p class="text-muted small">{% if role == 'faculty_mentor' %}Students assigned to me{% else %}Faculty mentor assignment history{% endif %}</p>
-                                <a href="{% url 'report_export' 'mentor' %}?{{ request.GET.urlencode }}" class="btn btn-warning btn-sm">Excel</a>
-                                <a href="{% url 'report_export' 'mentor' %}?{{ request.GET.urlencode }}&format=pdf" class="btn btn-outline-warning btn-sm">PDF</a>
+                                <h6>{% if role == 'evaluator' %}My Assignment Report{% else %}Evaluator-wise Report{% endif %}</h6>
+                                <p class="text-muted small">{% if role == 'evaluator' %}Internships claimed by me{% else %}Internship evaluator slot statuses{% endif %}</p>
+                                <a href="{% url 'report_export' 'evaluators' %}?{{ request.GET.urlencode }}" class="btn btn-warning btn-sm">Excel</a>
+                                <a href="{% url 'report_export' 'evaluators' %}?{{ request.GET.urlencode }}&format=pdf" class="btn btn-outline-warning btn-sm">PDF</a>
                             </div>
                         </div>
                     </div>
@@ -154,7 +154,7 @@
                         </div>
                     </div>
                     {% endif %}
-                    {% if role == 'admin' or role == 'hod' %}
+                    {% if role == 'admin' %}
                     <div class="col-md-4">
                         <div class="card h-100">
                             <div class="card-body text-center">
@@ -167,7 +167,7 @@
                         </div>
                     </div>
                     {% endif %}
-                    {% if role == 'admin' or role == 'hod' %}
+                    {% if role == 'admin' %}
                     <div class="col-md-4">
                         <div class="card h-100">
                             <div class="card-body text-center">

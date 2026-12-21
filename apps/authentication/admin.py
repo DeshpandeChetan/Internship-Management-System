@@ -22,7 +22,7 @@ class CustomUserAdmin(UserAdmin):
         if not change:
             UserProfile.objects.update_or_create(
                 user=obj,
-                defaults={'role': 'admin' if obj.is_superuser else 'unassigned',
+                defaults={'role': 'admin' if obj.is_superuser else 'evaluator',
                           'is_active': obj.is_active, 'is_approved': True},
             )
     

@@ -55,7 +55,7 @@ class OAuthWorkflowTests(TestCase):
         for index, state in enumerate(('inactive', 'deleted')):
             email = f'{state}@christuniversity.in'
             user = User.objects.create_user(state, email)
-            profile = UserProfile.objects.create(user=user, role='faculty_mentor', is_approved=True)
+            profile = UserProfile.objects.create(user=user, role='evaluator', is_approved=True)
             if state == 'inactive':
                 profile.is_active = False
                 profile.save()
@@ -129,13 +129,13 @@ class OAuthWorkflowTests(TestCase):
 
     def test_approved_mentor_authenticates_and_dashboard_redirect_is_preserved(self):
         user = User.objects.create_user('mentor', 'mentor@christuniversity.in')
-        UserProfile.objects.create(user=user, role='faculty_mentor', is_approved=True)
+        UserProfile.objects.create(user=user, role='evaluator', is_approved=True)
         request, response, notices = self.login(user.email)
         self.assertIn(SESSION_KEY, request.session)
         self.assertEqual(len(notices), 1)
         self.assertNotIn(PENDING_MESSAGE, notices)
         self.client.force_login(user)
-        self.assertRedirects(self.client.get(reverse('dashboard')), reverse('mentor_dashboard'))
+        self.assertRedirects(self.client.get(reverse('dashboard')), reverse('evaluator_dashboard'))
 
     def test_pending_list_and_badge_follow_approval_and_rejection(self):
         admin = User.objects.create_superuser('admin', 'admin@christuniversity.in', 'password')

@@ -103,9 +103,9 @@ class StudentBulkUploadTests(TestCase):
     def test_external_pending_account_cannot_be_approved_as_student(self):
         from apps.authentication.models import UserProfile
         user = User.objects.create_user('external', 'external@gmail.com')
-        profile = UserProfile.objects.create(user=user, role='pending', is_approved=False)
+        profile = UserProfile.objects.create(user=user, role=None, is_approved=False)
         self.client.post(reverse('admin_pending_user_decision', args=[user.pk]), {'action': 'student'})
         profile.refresh_from_db()
         self.assertFalse(profile.is_approved)
-        self.assertEqual(profile.role, 'pending')
+        self.assertIsNone(profile.role)
         self.assertFalse(Student.objects.filter(user=user).exists())

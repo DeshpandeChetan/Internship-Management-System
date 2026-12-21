@@ -25,12 +25,12 @@ from apps.authentication.models import UserProfile
 from .models import (
     Department, Programme, Batch, Student, Organisation,
     InternshipRecord, BreakRecord,
-    MentorAssignment, AssessmentComponent, AssessmentMarks, AssessmentConfiguration, ConsolidatedScore,
+    AssessmentComponent, AssessmentMarks, AssessmentConfiguration, ConsolidatedScore,
     AuditLog
 )
 from .forms import (
     UserForm, StudentForm, OrganisationForm, InternshipForm, 
-    BreakForm, MentorAssignmentForm, AssessmentMarksForm,
+    BreakForm, AssessmentMarksForm,
     AssessmentComponentForm, AssessmentConfigurationForm, ProgrammeForm, BatchForm, ProfileForm, DepartmentForm,
     ADMIN_MANAGED_ROLE_CHOICES
 )
@@ -39,7 +39,7 @@ from .display import user_name_with_role
 from .documents import internship_document_url
 from .forms import InternshipDecisionForm
 
-from apps.authentication.permissions import is_admin, is_dept_admin, is_hod
+from apps.authentication.permissions import is_admin
 from apps.authentication.validators import validate_mobile_number, validate_student_email
 from apps.core.calculations import calculate_student_consolidated_marks, calculate_student_internship_progress
 from apps.core.report_generator import generate_excel_report, generate_pdf_report
@@ -88,7 +88,7 @@ def admin_dashboard(request):
         'total_organisations': Organisation.objects.filter(is_active=True).count(),
         'total_internships': InternshipRecord.objects.count(),
         'completed_internships': InternshipRecord.objects.filter(completion_status='completed').count(),
-        'pending_verifications': InternshipRecord.objects.filter(verification_status='submitted').count(),
+        'pending_verifications': InternshipRecord.objects.filter(verification_status__in=['submitted', 'resubmitted']).count(),
         'pending_marks': AssessmentMarks.objects.filter(status='submitted').count(),
         'pending_approvals': InternshipRecord.objects.filter(verification_status='verified', completion_status='pending').count(),
         'recent_students': Student.objects.all().order_by('-created_on')[:10],
@@ -291,6 +291,9 @@ def user_toggle(request, pk):
 def user_approve(request, pk):
     """Approve a pending user"""
     profile = get_object_or_404(UserProfile, pk=pk)
+    if profile.role not in dict(UserProfile.ROLE_CHOICES):
+        messages.info(request, 'Choose Student or Faculty Evaluator from Pending User Approvals first.')
+        return redirect('admin_pending_users')
     if profile.role == 'student':
         messages.error(request, 'Student approval/details must be handled from Student Management.')
         return redirect('admin_students')
@@ -441,13 +444,13 @@ def pending_user_decision(request, user_id):
         profile.save(update_fields=['role'])
         return student_request_approve(request, profile.pk)
     if action == 'faculty':
-        profile.role = 'unassigned'
+        profile.role = 'evaluator'
         profile.is_active = True
         profile.is_approved = True
         profile.save()
         profile.user.is_active = True
         profile.user.save(update_fields=['is_active'])
-        messages.success(request, 'User approved. Assign the appropriate role through Role Management.')
+        messages.success(request, 'User approved as Faculty Evaluator.')
         return redirect('admin_users')
     if action == 'reject':
         profile.is_active = False
@@ -459,67 +462,13 @@ def pending_user_decision(request, user_id):
 
 @login_required
 @user_passes_test(is_admin)
-def approve_user(request, user_id):
-    """Approve a user and assign role (for Google Login users)"""
-    profile = get_object_or_404(UserProfile, user_id=user_id)
-    user = profile.user
-    if profile.role == 'student':
-        messages.error(request, 'Student requests must be approved from Student Management.')
-        return redirect('admin_students')
-    
-    if request.method == 'POST':
-        role = request.POST.get('role')
-        if role == 'student':
-            messages.error(request, 'Student requests must be approved from Student Management.')
-            return redirect('admin_students')
-        profile.role = role
-        profile.is_approved = True
-        profile.save()
-        
-        # Send notification
-        send_notification(
-            user,
-            "Account Approved",
-            f"Your account has been approved. You are now registered as {profile.get_role_display()}.",
-            "success"
-        )
-        
-        messages.success(request, f'User {user.email} approved as {profile.get_role_display()}')
-        return redirect('admin_users')
-    
-    context = {
-        'user': user,
-        'profile': profile,
-        'role_choices': ADMIN_MANAGED_ROLE_CHOICES,
-    }
-    return render(request, 'admin/approve_user.html', context)
-
-
-@login_required
-@user_passes_test(is_admin)
-def reject_user(request, user_id):
-    """Reject a pending user registration"""
-    profile = get_object_or_404(UserProfile, user_id=user_id)
-    if profile.role == 'student':
-        messages.error(request, 'Student requests must be rejected from Student Management.')
-        return redirect('admin_students')
-    user = profile.user
-    
-    # Delete user and profile
-    user.delete()
-    messages.success(request, f'User registration rejected and deleted.')
-    return redirect('admin_users')
-
-
-@login_required
-@user_passes_test(is_admin)
 def user_bulk_upload_sample(request):
     """Download sample CSV for non-student user bulk upload."""
     response = HttpResponse(content_type='text/csv')
     response['Content-Disposition'] = 'attachment; filename="user_bulk_upload_sample.csv"'
     writer = csv.writer(response)
     writer.writerow(['FIRST_NAME', 'LAST_NAME', 'EMAIL', 'PHONE', 'ROLE'])
-    writer.writerow(['Anita', 'Rao', 'anita.rao@christuniversity.in', '9876543210', 'faculty_mentor'])
+    writer.writerow(['Anita', 'Rao', 'anita.rao@christuniversity.in', '9876543210', 'evaluator'])
     writer.writerow(['Vikram', 'Menon', 'vikram.menon@law.christuniversity.in', '9876543211', 'evaluator'])
     return response
 
@@ -528,7 +477,7 @@ def user_bulk_upload_sample(request):
 @user_passes_test(is_admin)
 def manage_user_roles(request):
     """Manage existing users and their roles"""
-    users = UserProfile.objects.filter(is_approved=True).exclude(role='pending').select_related('user')
+    users = UserProfile.objects.filter(is_approved=True).select_related('user')
     search = request.GET.get('q', '').strip()
     if search:
         for term in search.split():
@@ -765,9 +714,8 @@ def student_edit(request, pk):
 def student_detail(request, pk, section=None):
     """View complete student profile with all records"""
     student = get_object_or_404(Student.objects.select_related('department', 'programme', 'batch'), pk=pk)
-    internships = student.internships.select_related('organisation').all().order_by('internship_number')
+    internships = student.internships.select_related('organisation', 'evaluator_slot_one', 'evaluator_slot_two').all().order_by('internship_number')
     breaks = student.breaks.all().order_by('-start_date')
-    mentors = student.mentor_assignments.select_related('faculty_mentor__user').all().order_by('-effective_from')
     consolidated_data = calculate_student_consolidated_marks(student)
     internship_progress = calculate_student_internship_progress(student)
     # Report calculations retain ORM instances; JSON consumers need identifiers.
@@ -789,25 +737,6 @@ def student_detail(request, pk, section=None):
         'degree_end_date': student.degree_end_date.strftime('%d %b %Y') if student.degree_end_date else '-',
         'status': student.get_status_display(),
         'remarks': student.remarks or '-',
-        'current_mentor': next(
-            (
-                assignment.faculty_mentor.user.get_full_name() or assignment.faculty_mentor.user.email
-                for assignment in mentors
-                if assignment.is_current
-            ),
-            '-'
-        ),
-        'mentor_history': [
-            {
-                'mentor': assignment.faculty_mentor.user.get_full_name() or assignment.faculty_mentor.user.email,
-                'effective_from': assignment.effective_from.strftime('%d %b %Y'),
-                'effective_to': assignment.effective_to.strftime('%d %b %Y') if assignment.effective_to else 'Until Further Notice',
-                'level': assignment.get_assignment_level_display(),
-                'semester': assignment.related_semester or '-',
-                'active': assignment.is_active,
-            }
-            for assignment in mentors
-        ],
         'internships': [
             {
                 'id': str(internship.pk),
@@ -1711,184 +1640,15 @@ def assessment_component_edit(request, pk):
 
 
 # ============================================
-# MENTOR ASSIGNMENT
-# ============================================
-
-@login_required
-@user_passes_test(is_admin)
-def mentor_assignment_list(request):
-    """Manage mentor assignments"""
-    today = timezone.localdate()
-    assignments = MentorAssignment.objects.filter(
-        is_active=True, effective_from__lte=today,
-        student__deleted_at__isnull=True, faculty_mentor__deleted_at__isnull=True,
-    ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=today)).select_related('student', 'faculty_mentor__user')
-    faculty_mentors = UserProfile.objects.filter(role__in=['faculty_mentor', 'hod'])
-    
-    context = {
-        'active_tab': 'admin_mentor_assignments',
-        'assignments': assignments,
-        'faculty_mentors': faculty_mentors,
-        'students': Student.objects.all(),
-    }
-    return render(request, 'admin/mentor_assignments.html', context)
-
-
-# @login_required
-# @user_passes_test(is_admin)
-# def mentor_assignment_add(request):
-#     """Add mentor assignment via AJAX"""
-#     if request.method == 'POST':
-#         form = MentorAssignmentForm(request.POST)
-#         if form.is_valid():
-#             try:
-#                 assignment = form.save(commit=False)
-#                 assignment.assigned_by = request.user
-#                 assignment.save()
-#                 messages.success(request, 'Mentor assignment added successfully!')
-#                 return JsonResponse({'success': True})
-#             except Exception as e:
-#                 return JsonResponse({'success': False, 'error': str(e)})
-#         else:
-#             return JsonResponse({'success': False, 'errors': form.errors})
-    
-#     return JsonResponse({'success': False, 'error': 'Invalid request'})@login_required
-@user_passes_test(is_admin)
-def mentor_assignment_add(request):
-    """Add mentor assignment"""
-    if request.method == 'POST':
-        form = MentorAssignmentForm(request.POST)
-        if form.is_valid():
-            try:
-                form.instance.assigned_by = request.user
-                assignment = form.save()
-                log_action(
-                    request, 'CREATE', 'MentorAssignment', record_id=assignment.id,
-                    new_value=f'{assignment.student.register_number} -> {assignment.faculty_mentor.user.email}'
-                )
-                messages.success(request, 'Mentor assignment added successfully!')
-                return redirect('admin_mentor_assignments')  # ✅ Redirect, not JSON
-            except Exception as e:
-                messages.error(request, f'Error adding assignment: {str(e)}')
-        else:
-            return invalid_form_response(request, form)
-        return redirect('admin_mentor_assignments')
-    
-    return redirect('admin_mentor_assignments')
-
-@login_required
-@user_passes_test(is_admin)
-def mentor_assignment_detail(request, pk):
-    """Get assignment details for modal"""
-    assignment = get_object_or_404(MentorAssignment, pk=pk)
-    
-    data = {
-        'student': assignment.student.name,
-        'register_number': assignment.student.register_number,
-        'mentor': assignment.faculty_mentor.user.get_full_name() or assignment.faculty_mentor.user.email,
-        'effective_from': assignment.effective_from.strftime('%d %b %Y'),
-        'effective_to': assignment.effective_to.strftime('%d %b %Y') if assignment.effective_to else 'Until Further Notice',
-        'level': assignment.get_assignment_level_display(),
-        'status': 'Active' if assignment.is_active else 'Inactive',
-        'reason': assignment.reason_for_change or 'N/A',
-        'remarks': assignment.remarks or 'N/A',
-        'is_active': assignment.is_active,
-    }
-    return JsonResponse(data)
-
-import logging
-logger = logging.getLogger(__name__)
-@login_required
-@user_passes_test(is_admin)
-def mentor_assignment_edit(request, pk):
-    """Edit mentor assignment via AJAX"""
-    assignment = get_object_or_404(MentorAssignment, pk=pk)
-    
-    logger.info(f"Edit assignment called for pk: {pk}, method: {request.method}")
-    
-    old_snapshot = f'{assignment.student.register_number} -> {assignment.faculty_mentor.user.email} ({assignment.effective_from})'
-    if request.method == 'POST':
-        logger.info(f"POST data: {request.POST}")
-        form = MentorAssignmentForm(request.POST, instance=assignment)
-        if form.is_valid():
-            try:
-                form.save()
-                log_action(
-                    request, 'UPDATE', 'MentorAssignment', record_id=assignment.id,
-                    old_value=old_snapshot,
-                    new_value=f'{assignment.student.register_number} -> {assignment.faculty_mentor.user.email} ({assignment.effective_from})'
-                )
-                messages.success(request, 'Mentor assignment updated successfully!')
-                logger.info(f"Assignment {pk} updated successfully")
-                return JsonResponse({'success': True, 'message': 'Assignment updated successfully!'})
-            except Exception as e:
-                logger.error(f"Error saving assignment: {str(e)}")
-                return JsonResponse({'success': False, 'error': str(e)})
-        else:
-            logger.error(f"Form errors: {form.errors}")
-            errors = {}
-            for field, error_list in form.errors.items():
-                errors[field] = [str(e) for e in error_list]
-            return JsonResponse({'success': False, 'errors': errors})
-    
-    # GET request - return assignment data
-    logger.info(f"Returning assignment data for {pk}")
-    data = {
-        'id': str(assignment.id),
-        'student': str(assignment.student.id),
-        'faculty_mentor': str(assignment.faculty_mentor.id),
-        'effective_from': assignment.effective_from.strftime('%Y-%m-%d'),
-        'effective_to': assignment.effective_to.strftime('%Y-%m-%d') if assignment.effective_to else '',
-        'assignment_level': assignment.assignment_level,
-        'related_semester': assignment.related_semester or '',
-        'allow_co_mentor': assignment.allow_co_mentor,
-        'reason_for_change': assignment.reason_for_change or '',
-        'remarks': assignment.remarks or '',
-    }
-    return JsonResponse(data)
-
-
-@login_required
-@user_passes_test(is_admin)
-def mentor_assignment_toggle(request, pk):
-    """Toggle assignment active status"""
-    assignment = get_object_or_404(MentorAssignment, pk=pk)
-    if not assignment.is_active:
-        conflict = MentorAssignment.objects.filter(
-            student=assignment.student,
-            is_active=True,
-        ).exclude(pk=assignment.pk)
-        if conflict.exists():
-            messages.error(request, 'Cannot activate this assignment because the student already has an active mentor.')
-            return redirect('admin_mentor_assignments')
-    assignment.is_active = not assignment.is_active
-    assignment.save()
-    status = "activated" if assignment.is_active else "deactivated"
-    messages.success(request, f'Assignment {status} successfully!')
-    return redirect('admin_mentor_assignments')
-
-
-@login_required
-@user_passes_test(is_admin)
-@require_POST
-def mentor_assignment_delete(request, pk):
-    """Delete mentor assignment"""
-    assignment = get_object_or_404(MentorAssignment, pk=pk)
-    assignment.delete(deleted_by=request.user)
-    messages.success(request, 'Mentor assignment deleted successfully!')
-    return redirect('admin_mentor_assignments')
-
-
-# ============================================
 # REPORTS
 # ============================================
 
 def _report_filter_context():
-    """Shared filter-dropdown data for the Reports page (admin and HoD)."""
+    """Shared filter-dropdown data for Admin reports."""
     return {
         'filter_programmes': Programme.objects.filter(is_active=True).order_by('name'),
         'filter_batches': Batch.objects.filter(is_active=True).order_by('name'),
-        'filter_mentors': UserProfile.objects.filter(role__in=['faculty_mentor', 'hod']).select_related('user').order_by('user__first_name'),
+        'filter_evaluators': UserProfile.objects.filter(role='evaluator').select_related('user').order_by('user__first_name'),
         'filter_organisations': Organisation.objects.filter(is_active=True).order_by('name'),
         'filter_internship_types': InternshipRecord.INTERNSHIP_TYPES,
         'filter_verification_statuses': InternshipRecord.VERIFICATION_STATUS,
@@ -1962,7 +1722,7 @@ def _filter_internships_qs(qs, request):
     programme = request.GET.get('programme')
     batch = request.GET.get('batch')
     student_search = request.GET.get('student_search')
-    mentor_id = request.GET.get('mentor')
+    evaluator_id = request.GET.get('evaluator')
     organisation_id = request.GET.get('organisation')
     internship_type = request.GET.get('internship_type')
     status = request.GET.get('status')
@@ -1978,9 +1738,8 @@ def _filter_internships_qs(qs, request):
         qs = qs.filter(internship_type=internship_type)
     if status:
         qs = qs.filter(verification_status=status)
-    if mentor_id:
-        mentee_ids = MentorAssignment.objects.filter(faculty_mentor_id=mentor_id, is_active=True).values_list('student_id', flat=True)
-        qs = qs.filter(student_id__in=mentee_ids)
+    if evaluator_id:
+        qs = qs.filter(Q(evaluator_slot_one_id=evaluator_id) | Q(evaluator_slot_two_id=evaluator_id))
     return qs
 
 
@@ -1991,7 +1750,7 @@ def export_report(request, report_type):
     export_format = request.GET.get('format', 'excel')
     if report_type == 'student':
         data = _student_report_rows(request)
-        headers = ['Register No', 'Name', 'Programme', 'Batch', 'Degree Start', 'Degree End', 'Status', 'Internships', 'Breaks', 'Current Mentor', 'Remarks']
+        headers = ['Register No', 'Name', 'Programme', 'Batch', 'Degree Start', 'Degree End', 'Status', 'Internships', 'Breaks', 'Remarks']
         filename = 'student_report'
     elif report_type == 'internship':
         data = _internship_report_rows(request)
@@ -2001,10 +1760,10 @@ def export_report(request, report_type):
         data = _organisation_report_rows(request)
         headers = ['Organisation', 'Type', 'Location', 'Area of Work', 'Status', 'Student Count', 'Internship Count']
         filename = 'organisation_report'
-    elif report_type == 'mentor':
-        data = _mentor_report_rows(request)
-        headers = ['Register No', 'Student', 'Faculty Mentor', 'Effective From', 'Effective To', 'Semester', 'Level', 'Active']
-        filename = 'mentor_assignment_report'
+    elif report_type == 'evaluators':
+        data = _evaluator_slot_report_rows(request)
+        headers = ['Register No', 'Student', 'Internship', 'Slot', 'Faculty Evaluator', 'Status', 'Claimed On']
+        filename = 'evaluator_slot_report'
     elif report_type == 'break':
         data = _break_report_rows(request)
         headers = ['Register No', 'Student', 'Break Type', 'Start Date', 'End Date', 'Reason', 'Impact', 'Overlapping Internships']
@@ -2035,7 +1794,6 @@ def _student_report_rows(request=None):
         request
     )
     for student in students.order_by('register_number'):
-        current_mentor = MentorAssignment.objects.filter(student=student, is_active=True).select_related('faculty_mentor__user').first()
         rows.append({
             'Register No': student.register_number,
             'Name': student.name,
@@ -2046,7 +1804,6 @@ def _student_report_rows(request=None):
             'Status': student.get_status_display(),
             'Internships': student.internships.count(),
             'Breaks': student.breaks.count(),
-            'Current Mentor': (current_mentor.faculty_mentor.user.get_full_name() or current_mentor.faculty_mentor.user.email) if current_mentor else '',
             'Remarks': student.remarks or '',
         })
     return rows
@@ -2124,45 +1881,25 @@ def _break_report_rows(request=None):
     return rows
 
 
-def _mentor_report_rows(request=None, department=None):
+def _evaluator_slot_report_rows(request=None):
+    from .evaluation_access import claimed_internships
+    records = claimed_internships(request.user) if request and request.user.profile.role == 'evaluator' else InternshipRecord.objects.all()
+    records = _filter_internships_qs(records, request).select_related('student', 'evaluator_slot_one', 'evaluator_slot_two')
     rows = []
-    assignments = MentorAssignment.objects.select_related('student', 'faculty_mentor__user').order_by(
-        'student__register_number', '-effective_from'
-    )
-    if department is not None:
-        assignments = assignments.filter(student__department=department)
-    if request:
-        mentor_id = request.GET.get('mentor')
-        student_search = request.GET.get('student_search')
-        programme = request.GET.get('programme')
-        batch = request.GET.get('batch')
-        if mentor_id:
-            assignments = assignments.filter(faculty_mentor_id=mentor_id)
-        if student_search:
-            assignments = assignments.filter(Q(student__register_number__icontains=student_search) | Q(student__name__icontains=student_search))
-        if programme:
-            assignments = assignments.filter(student__programme_id=programme)
-        if batch:
-            assignments = assignments.filter(student__batch_id=batch)
-    for assignment in assignments:
-        mentor_user = assignment.faculty_mentor.user
-        rows.append({
-            'Register No': assignment.student.register_number,
-            'Student': assignment.student.name,
-            'Faculty Mentor': mentor_user.get_full_name() or mentor_user.email,
-            'Effective From': assignment.effective_from,
-            'Effective To': assignment.effective_to or 'Until Further Notice',
-            'Semester': assignment.related_semester,
-            'Level': assignment.get_assignment_level_display(),
-            'Active': 'Yes' if assignment.is_active else 'No',
-        })
+    for record in records:
+        for slot in record.evaluator_slots:
+            user = slot['evaluator']
+            rows.append({'Register No': record.student.register_number, 'Student': record.student.name,
+                         'Internship': record.internship_number, 'Slot': slot['number'],
+                         'Faculty Evaluator': (user.get_full_name() or user.email) if user else '',
+                         'Status': 'Claimed' if user else 'Available', 'Claimed On': slot['claimed_at']})
     return rows
 
 
 def _pending_marks_report_rows(request=None):
     """Internships that are verified (ready for marks) but have no approved/locked viva mark yet."""
     internships = _filter_internships_qs(
-        InternshipRecord.objects.filter(verification_status='verified').select_related('student', 'organisation'),
+        InternshipRecord.objects.filter(verification_status__in=['verified', 'approved']).select_related('student', 'organisation'),
         request
     )
     rows = []

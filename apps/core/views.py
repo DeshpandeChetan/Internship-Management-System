@@ -7,7 +7,9 @@ from django.core.exceptions import ValidationError
 from django.http import HttpResponse
 from django.http import JsonResponse
 from django.db import transaction
-from .models import Student, InternshipRecord, AssessmentMarks, MentorAssignment, ConsolidatedScore, Notification, BreakRecord
+from django.db.models import Q
+from .models import Student, InternshipRecord, AssessmentMarks, ConsolidatedScore, Notification, BreakRecord
+from .evaluation_access import claimed_internships, fully_claimed_students
 from .forms import validate_mobile_number, StudentAcademicProfileForm
 from apps.core.report_generator import generate_excel_report, generate_pdf_report
 from apps.core.calculations import calculate_student_consolidated_marks, calculate_student_internship_progress
@@ -23,8 +25,6 @@ def dashboard_redirect(request):
         return redirect('login')
     
     profile = request.user.profile
-    if profile.role == 'unassigned':
-        return redirect('profile')
     
     if not profile.is_approved:
         messages.warning(request, 'Your account is pending admin approval.')
@@ -34,8 +34,7 @@ def dashboard_redirect(request):
     
     dashboard_urls = {
         'admin': 'admin_dashboard',
-        'hod': 'hod_dashboard',  # HOD has its own dashboard
-        'faculty_mentor': 'mentor_dashboard',
+
         'evaluator': 'evaluator_dashboard',
         'student': 'student_dashboard',
     }
@@ -119,8 +118,7 @@ def report_list(request):
     role = request.user.profile.role if hasattr(request.user, 'profile') else ''
     active_tab = {
         'admin': 'admin_reports',
-        'hod': 'hod_reports',
-        'faculty_mentor': 'mentor_reports',
+
         'evaluator': 'evaluator_reports',
         'student': 'student_reports',
     }.get(role, 'reports')
@@ -136,13 +134,8 @@ def consolidated_report(request):
     except (TypeError, ValueError):
         top_n = None
 
-    if role == 'faculty_mentor':
-        students = Student.objects.filter(id__in=_mentor_student_ids(request.user)).select_related('programme', 'batch')
-        active_tab = 'mentor_consolidated_report'
-    elif role == 'evaluator':
-        students = Student.objects.filter(
-            internships__assessment_marks__evaluator=request.user
-        ).distinct().select_related('programme', 'batch')
+    if role == 'evaluator':
+        students = fully_claimed_students(request.user).select_related('programme', 'batch')
         active_tab = 'evaluator_consolidated_report'
     elif role == 'student':
         student = _student_for_user(request.user)
@@ -173,20 +166,17 @@ def export_report(request, report_type):
     except (TypeError, ValueError):
         top_n = None
 
-    if role in ['admin', 'hod']:
+    if role == 'admin':
         from . import admin_views
         consolidated_students = Student.objects.select_related('programme')
         department = None
-        if role == 'hod' and request.user.profile.department_id:
-            department = request.user.profile.department
-            consolidated_students = consolidated_students.filter(department=department)
         consolidated_students = admin_views._filter_students_qs(consolidated_students, request)
 
         report_map = {
-            'student': (admin_views._student_report_rows(request), ['Register No', 'Name', 'Programme', 'Batch', 'Degree Start', 'Degree End', 'Status', 'Internships', 'Breaks', 'Current Mentor', 'Remarks'], 'student_report'),
+            'student': (admin_views._student_report_rows(request), ['Register No', 'Name', 'Programme', 'Batch', 'Degree Start', 'Degree End', 'Status', 'Internships', 'Breaks', 'Remarks'], 'student_report'),
             'internship': (admin_views._internship_report_rows(request), ['Register No', 'Student', 'Type', 'Number', 'Organisation', 'Start Date', 'End Date', 'Completion', 'Verification', 'Viva Marks'], 'internship_report'),
             'organisation': (admin_views._organisation_report_rows(request), ['Organisation', 'Type', 'Location', 'Area of Work', 'Status', 'Student Count', 'Internship Count'], 'organisation_report'),
-            'mentor': (admin_views._mentor_report_rows(request, department=department), ['Register No', 'Student', 'Faculty Mentor', 'Effective From', 'Effective To', 'Semester', 'Level', 'Active'], 'mentor_assignment_report'),
+            'evaluators': (admin_views._evaluator_slot_report_rows(request), ['Register No', 'Student', 'Internship', 'Slot', 'Faculty Evaluator', 'Status', 'Claimed On'], 'evaluator_slots_report'),
             'break': (admin_views._break_report_rows(request), ['Register No', 'Student', 'Break Type', 'Start Date', 'End Date', 'Reason', 'Impact', 'Overlapping Internships'], 'break_report'),
             'pending_marks': (admin_views._pending_marks_report_rows(request), ['Register No', 'Student', 'Type', 'Number', 'Organisation', 'Verified On', 'Days Pending'], 'pending_marks_report'),
             'pending_document': (admin_views._pending_documents_report_rows(request), ['Register No', 'Student', 'Type', 'Number', 'Missing Documents'], 'pending_documents_report'),
@@ -200,18 +190,11 @@ def export_report(request, report_type):
             'student': (_student_own_report_rows(student), ['Register No', 'Name', 'Programme', 'Batch', 'Degree Start', 'Degree End', 'Status', 'Internship Count', 'Break Count'], 'my_student_report'),
             'internship': (_student_internship_report_rows(student), ['Type', 'Number', 'Organisation', 'Start Date', 'End Date', 'Completion', 'Verification', 'Viva Marks'], 'my_internship_report'),
         }
-    elif role == 'faculty_mentor':
-        mentor_students = Student.objects.filter(id__in=_mentor_student_ids(request.user)).select_related('programme')
-        report_map = {
-            'internship': (_mentor_internship_report_rows(request.user), ['Register No', 'Student', 'Type', 'Number', 'Organisation', 'Start Date', 'End Date', 'Completion', 'Verification'], 'mentor_internship_report'),
-            'mentor': (_mentor_assignment_report_rows(request.user), ['Register No', 'Student', 'Effective From', 'Effective To', 'Semester', 'Level', 'Active'], 'my_mentor_assignment_report'),
-            'consolidated': (_consolidated_report_rows(mentor_students, top_n), ['Register No', 'Student', 'Regular Average', 'Top N Average', 'Assessment Score', 'Final Score', 'Formula', 'Intermediate Included', 'Missing Marks'], 'mentor_consolidated_marks_report'),
-        }
     elif role == 'evaluator':
-        evaluator_students = Student.objects.filter(
-            internships__assessment_marks__evaluator=request.user
-        ).distinct().select_related('programme')
+        from . import admin_views
+        evaluator_students = fully_claimed_students(request.user).select_related('programme')
         report_map = {
+            'evaluators': (admin_views._evaluator_slot_report_rows(request), ['Register No', 'Student', 'Internship', 'Slot', 'Faculty Evaluator', 'Status', 'Claimed On'], 'evaluator_slots_report'),
             'internship': (_evaluator_marks_report_rows(request.user), ['Register No', 'Student', 'Internship', 'Component', 'Marks', 'Maximum', 'Status', 'Assessment Date'], 'evaluator_marks_report'),
             'consolidated': (_consolidated_report_rows(evaluator_students, top_n), ['Register No', 'Student', 'Regular Average', 'Top N Average', 'Assessment Score', 'Final Score', 'Formula', 'Intermediate Included', 'Missing Marks'], 'evaluator_consolidated_marks_report'),
         }
@@ -267,50 +250,9 @@ def _student_internship_report_rows(student):
     return rows
 
 
-def _mentor_student_ids(user):
-    return MentorAssignment.objects.filter(
-        faculty_mentor=user.profile,
-        is_active=True
-    ).values_list('student_id', flat=True)
-
-
-def _mentor_internship_report_rows(user):
-    rows = []
-    internships = InternshipRecord.objects.filter(student_id__in=_mentor_student_ids(user)).select_related('student', 'organisation')
-    for internship in internships.order_by('student__register_number', 'internship_number'):
-        rows.append({
-            'Register No': internship.student.register_number,
-            'Student': internship.student.name,
-            'Type': internship.get_internship_type_display(),
-            'Number': internship.internship_number,
-            'Organisation': internship.organisation.name,
-            'Start Date': internship.start_date,
-            'End Date': internship.end_date,
-            'Completion': internship.get_completion_status_display(),
-            'Verification': internship.get_verification_status_display(),
-        })
-    return rows
-
-
-def _mentor_assignment_report_rows(user):
-    rows = []
-    assignments = MentorAssignment.objects.filter(faculty_mentor=user.profile).select_related('student')
-    for assignment in assignments.order_by('student__register_number', '-effective_from'):
-        rows.append({
-            'Register No': assignment.student.register_number,
-            'Student': assignment.student.name,
-            'Effective From': assignment.effective_from,
-            'Effective To': assignment.effective_to or 'Until Further Notice',
-            'Semester': assignment.related_semester,
-            'Level': assignment.get_assignment_level_display(),
-            'Active': 'Yes' if assignment.is_active else 'No',
-        })
-    return rows
-
-
 def _evaluator_marks_report_rows(user):
     rows = []
-    marks = AssessmentMarks.objects.filter(evaluator=user).select_related(
+    marks = AssessmentMarks.objects.filter(evaluator=user, internship_record__in=claimed_internships(user)).select_related(
         'internship_record__student', 'assessment_component'
     )
     for mark in marks.order_by('-assessment_date', '-created_on'):
@@ -330,7 +272,8 @@ def _evaluator_marks_report_rows(user):
 
 def _consolidated_report_rows(students=None, top_n=None):
     rows = []
-    students = students or Student.objects.select_related('programme')
+    if students is None:
+        students = Student.objects.select_related('programme')
     for student in students.order_by('register_number'):
         data = calculate_student_consolidated_marks(student, top_n=top_n)
         rows.append({

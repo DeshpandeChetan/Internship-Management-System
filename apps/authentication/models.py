@@ -8,17 +8,14 @@ from apps.core.recycle import RecyclableModel
 
 class UserProfile(RecyclableModel):
     ROLE_CHOICES = (
-        ('unassigned', 'Awaiting Role Assignment'),
-        ('admin', 'System Admin'),
-        ('faculty_mentor', 'Faculty Mentor'),
+        ('admin', 'Admin'),
         ('evaluator', 'Faculty Evaluator'),
-        ('hod', 'HoD/Coordinator'),
         ('student', 'Student'),
     )
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
-    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='student')
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='student', null=True, blank=True)
     department = models.ForeignKey('core.Department', on_delete=models.SET_NULL, null=True, blank=True, related_name='user_profiles')
     phone_number = models.CharField(max_length=20, blank=True, validators=[validate_mobile_number])
     is_active = models.BooleanField(default=True)  # User is active
@@ -36,7 +33,12 @@ class UserProfile(RecyclableModel):
         """Check if user can login (active and approved)"""
         if self.deleted_at or (self.role == 'student' and getattr(getattr(self.user, 'student_profile', None), 'deleted_at', None)):
             return False
-        return self.is_active and self.is_approved
+        return self.is_active and self.is_approved and self.role in dict(self.ROLE_CHOICES)
+
+    class Meta:
+        base_manager_name = 'all_objects'
+        default_manager_name = 'objects'
+        constraints = [models.CheckConstraint(condition=models.Q(role__in=['student', 'evaluator', 'admin']) | models.Q(role__isnull=True), name='valid_ims_role')]
 
     @classmethod
     def pending_requests(cls):

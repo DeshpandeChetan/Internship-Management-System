@@ -3,6 +3,12 @@
 {% block page_title %}Evaluator Dashboard{% endblock %}
 
 {% block content %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+    {% if user.profile.role == 'evaluator' %}
+    <a href="{% url 'evaluator_all_internships' %}" class="btn btn-outline-primary">Available Internships <span class="badge bg-primary">{{ available_internships_count }}</span></a>
+    <a href="{% url 'evaluator_all_internships' %}?mine=1" class="btn btn-outline-secondary">My Claimed Internships <span class="badge bg-secondary">{{ claimed_internships_count }}</span></a>
+    {% else %}<a href="{% url 'admin_evaluator_slots' %}" class="btn btn-outline-primary">Evaluator Slots</a>{% endif %}
+</div>
 <div class="row g-3 g-md-4">
     <div class="col-6 col-lg-3">
         <div class="card stat-card h-100">

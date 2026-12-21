@@ -7,14 +7,14 @@ from django.urls import reverse
 from django.utils import timezone
 from django.db.models import Avg, Count, Q
 from django.db import transaction
-from .models import Student, InternshipRecord, MentorAssignment, AssessmentMarks, Organisation, BreakRecord
+from .models import Student, InternshipRecord, AssessmentMarks, BreakRecord
 from .decorators import student_required
-from .forms import InternshipForm, BreakForm
+from .forms import StudentInternshipForm, BreakForm
 from .display import user_name_with_role
 from .documents import internship_document_url
 from apps.core.calculations import calculate_student_consolidated_marks, calculate_student_internship_progress
 from apps.core.audit import log_action
-from apps.core.notifications import send_notification
+from apps.core.notifications import send_notification, send_bulk_notification
 
 
 def form_errors_payload(form):
@@ -40,17 +40,15 @@ def student_break_form(*args, student=None, **kwargs):
     return form
 
 
-def _notify_mentor_of_submission(student, internship):
-    assignment = MentorAssignment.objects.filter(student=student, is_active=True).select_related('faculty_mentor__user').first()
-    if assignment and assignment.faculty_mentor.user_id:
-        send_notification(
-            assignment.faculty_mentor.user,
-            'New Internship Submission',
-            f'{student.name} ({student.register_number}) submitted {internship.get_internship_type_display()} '
-            f'#{internship.internship_number} for verification.',
-            'info',
-            link='/dashboard/mentor/pending-verification/'
-        )
+def _notify_evaluators_of_submission(student, internship):
+    from django.contrib.auth.models import User
+    faculty = User.objects.filter(is_active=True, profile__role='evaluator', profile__is_active=True,
+                                 profile__is_approved=True, profile__deleted_at__isnull=True)
+    if internship.occupied_evaluator_slots == 2:
+        faculty = faculty.filter(pk__in=[internship.evaluator_slot_one_id, internship.evaluator_slot_two_id])
+    send_bulk_notification(faculty, 'Internship Submitted',
+        f'{student.name} ({student.register_number}) submitted internship #{internship.internship_number}.',
+        'info', link='/dashboard/evaluator/all-internships/')
 
 
 def get_logged_in_student(request):
@@ -94,8 +92,9 @@ def require_logged_in_student(request):
 
 
 def student_internship_form(*args, student=None, **kwargs):
-    form = InternshipForm(*args, student=student, **kwargs)
+    form = StudentInternshipForm(*args, student=student, **kwargs)
     form.fields.pop('verification_status', None)
+    form.fields.pop('completion_status', None)
     form.fields.pop('date_override_approved', None)
     form.fields.pop('date_override_reason', None)
     return form
@@ -130,9 +129,9 @@ def student_dashboard(request):
         'student': student,
         'total_internships': internships.count(),
         'completed_internships': internships.filter(completion_status='completed').count(),
-        'pending_verifications': internships.filter(verification_status='submitted').count(),
-        'pending_internships': internships.filter(verification_status='submitted').count(),
-        'verified_internships': internships.filter(verification_status='verified').count(),
+        'pending_verifications': internships.filter(verification_status__in=['submitted', 'resubmitted']).count(),
+        'pending_internships': internships.filter(verification_status__in=['submitted', 'resubmitted']).count(),
+        'verified_internships': internships.filter(verification_status__in=['verified', 'approved']).count(),
         'average_marks': marks.aggregate(avg=Avg('marks_awarded'))['avg'],
         'recent_internships': internships.order_by('-created_on')[:5],
         'verification_chart': {
@@ -166,9 +165,7 @@ def my_internships(request, invalid_form=None, editing_id=None):
     return render(request, 'student/internships.html', {
         'student': student,
         'internships': internships,
-        'organisations': Organisation.objects.filter(is_active=True).order_by('name'),
         'internship_types': InternshipRecord.INTERNSHIP_TYPES,
-        'completion_statuses': InternshipRecord.COMPLETION_STATUS,
         'verification_statuses': InternshipRecord.VERIFICATION_STATUS,
         'modes': (('offline', 'Offline'), ('online', 'Online'), ('hybrid', 'Hybrid')),
         'active_tab': 'my_internships',
@@ -177,6 +174,7 @@ def my_internships(request, invalid_form=None, editing_id=None):
     })
 
 @student_required
+@transaction.atomic
 def internship_add(request):
     """Add new internship"""
     student = require_logged_in_student(request)
@@ -197,7 +195,7 @@ def internship_add(request):
                 request, 'CREATE', 'InternshipRecord', record_id=internship.id,
                 new_value=f'{internship.internship_type} #{internship.internship_number} submitted'
             )
-            _notify_mentor_of_submission(student, internship)
+            _notify_evaluators_of_submission(student, internship)
             messages.success(request, 'Internship record submitted for faculty verification!')
             return redirect('my_internships')
         if request.headers.get('x-requested-with') == 'XMLHttpRequest':
@@ -242,13 +240,11 @@ def internship_detail(request, pk):
         ],
         'nature_of_work': internship.nature_of_work or '-',
         'remarks': internship.remarks or '-',
-        'created_by': internship.created_by.get_full_name() or internship.created_by.email if internship.created_by else '-',
-        'updated_by': internship.updated_by.get_full_name() or internship.updated_by.email if internship.updated_by else '-',
-        'verified_by': user_name_with_role(internship.verified_by),
     })
 
 
 @student_required
+@transaction.atomic
 def internship_edit(request, pk):
     """Edit internship"""
     student = require_logged_in_student(request)
@@ -269,7 +265,7 @@ def internship_edit(request, pk):
         form = student_internship_form(request.POST, request.FILES, instance=internship, student=student)
         if form.is_valid():
             internship = form.save(commit=False)
-            internship.verification_status = 'submitted'
+            internship.verification_status = 'resubmitted'
             internship.verified_by = None
             internship.verified_at = None
             internship.updated_by = request.user
@@ -289,8 +285,8 @@ def internship_edit(request, pk):
                 request, 'UPDATE', 'InternshipRecord', record_id=internship.id,
                 old_value=old_status, new_value=internship.verification_status
             )
-            _notify_mentor_of_submission(student, internship)
-            messages.success(request, 'Internship updated and submitted for faculty verification!')
+            _notify_evaluators_of_submission(student, internship)
+            messages.success(request, 'Internship updated and resubmitted for faculty verification!')
             return redirect('my_internships')
         if request.headers.get('x-requested-with') == 'XMLHttpRequest':
             return invalid_form_response(request, form)
@@ -309,8 +305,8 @@ def internship_delete(request, pk):
     if not student:
         return redirect('profile')
     internship = get_object_or_404(InternshipRecord, pk=pk, student=student, created_by=request.user)
-    if internship.assessment_marks.exists() or internship.mentor_assignments.exists() or student.consolidated_scores.filter(is_finalized=True).exists():
-        messages.error(request, 'This internship has assessment or assignment history and cannot be deleted. Contact staff.')
+    if internship.assessment_marks.exists() or student.consolidated_scores.filter(is_finalized=True).exists():
+        messages.error(request, 'This internship has assessment history or finalized scores and cannot be deleted. Contact staff.')
         return redirect('my_internships')
     log_action(request, 'DELETE', 'InternshipRecord', record_id=internship.pk,
                old_value=f'{internship.internship_type} {internship.internship_number}: {internship.start_date} - {internship.end_date}')
@@ -336,25 +332,6 @@ def internship_toggle(request, pk):
     internship.save(update_fields=['completion_status', 'updated_on'])
     messages.success(request, f'Internship {status} successfully!')
     return redirect('my_internships')
-
-@student_required
-def my_mentor(request):
-    """View assigned mentor"""
-    student = require_logged_in_student(request)
-    if not student:
-        return redirect('profile')
-
-    assignment = MentorAssignment.objects.filter(
-        student=student, is_active=True, effective_from__lte=timezone.localdate(),
-    ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=timezone.localdate())).first()
-    mentor_history = MentorAssignment.objects.filter(student=student).select_related('faculty_mentor__user').order_by('-effective_from')
-    return render(request, 'student/mentor.html', {
-        'student': student,
-        'assignment': assignment,
-        'mentor_history': mentor_history,
-        'today': timezone.localdate(),
-        'active_tab': 'my_mentor'
-    })
 
 @student_required
 def my_marks(request):

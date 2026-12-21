@@ -12,6 +12,6 @@ def account_status_message(user):
         return DEACTIVATED_MESSAGE
     if profile is None:
         return 'User profile not found. Please contact admin.'
-    if not profile.is_approved:
+    if not profile.is_approved or profile.role not in dict(UserProfile.ROLE_CHOICES):
         return PENDING_MESSAGE
     return None

@@ -56,10 +56,10 @@ class AccountAuthorizationTests(TestCase):
         cases = [
             ('student', True, False, True, 'requires admin approval', False),
             ('student', False, True, True, 'deactivated', False),
-            ('faculty_mentor', False, True, True, 'deactivated', False),
+            ('evaluator', False, True, True, 'deactivated', False),
             ('student', True, True, False, 'deactivated', False),
             ('student', True, True, True, None, True),
-            ('faculty_mentor', True, False, True, 'requires admin approval', False),
+            ('evaluator', True, False, True, 'requires admin approval', False),
         ]
         for index, (role, active, approved, user_active, status, allowed) in enumerate(cases):
             with self.subTest(role=role, active=active, approved=approved, user_active=user_active):
@@ -124,7 +124,7 @@ class CustomSocialAccountAdapterTests(TestCase):
         )
         UserProfile.objects.create(
             user=user,
-            role='faculty_mentor',
+            role='evaluator',
             is_active=True,
             is_approved=True,
         )
@@ -142,7 +142,7 @@ class CustomSocialAccountAdapterTests(TestCase):
         self.assertEqual(account.provider, 'google')
 
         user.profile.refresh_from_db()
-        self.assertEqual(user.profile.role, 'faculty_mentor')
+        self.assertEqual(user.profile.role, 'evaluator')
         self.assertTrue(user.profile.is_approved)
 
     def test_new_google_user_still_uses_existing_signup_flow(self):

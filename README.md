@@ -219,3 +219,7 @@ media/                   Local uploaded files (ignored)
 manage.py                Django command entry point
 requirements.txt         Existing dependency list
 ```
+
+### Private Internship Documents
+
+Route `MEDIA_URL/internship_documents/`, `MEDIA_URL/internship_certificates/`, `MEDIA_URL/internship_reports/` and `MEDIA_URL/assessment_documents/` through Django. Do not expose those directories with a public web-server media alias: their download views enforce student ownership, Admin access and faculty internship claims.

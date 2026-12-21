@@ -22,6 +22,7 @@
     const accept = document.getElementById('imsActionPopupAccept');
     let resolveCurrent = null;
     let accepted = false;
+    let parentModal = null;
     function open(message, confirmation) {
         if (resolveCurrent) return Promise.resolve(false);
         document.getElementById('imsActionPopupTitle').textContent = confirmation ? 'Confirm Action' : 'Notice';
@@ -30,7 +31,12 @@
         accept.textContent = confirmation ? 'Confirm' : 'OK';
         accepted = false;
         const result = new Promise(resolve => { resolveCurrent = resolve; });
-        bootstrap.Modal.getOrCreateInstance(element).show();
+        parentModal = document.querySelector('.modal.show:not(#imsActionPopup)');
+        const show = () => bootstrap.Modal.getOrCreateInstance(element).show();
+        if (parentModal) {
+            parentModal.addEventListener('hidden.bs.modal', show, {once: true});
+            bootstrap.Modal.getOrCreateInstance(parentModal).hide();
+        } else show();
         return result;
     }
     accept.addEventListener('click', function () {
@@ -39,17 +45,31 @@
     });
     element.addEventListener('hidden.bs.modal', function () {
         const resolve = resolveCurrent;
-        resolveCurrent = null;
-        if (resolve) resolve(accepted);
+        const decision = accepted;
+        const finish = () => { resolveCurrent = null; parentModal = null; if (resolve) resolve(decision); };
+        if (parentModal && parentModal.isConnected) {
+            parentModal.addEventListener('shown.bs.modal', finish, {once: true});
+            bootstrap.Modal.getOrCreateInstance(parentModal).show();
+        } else finish();
     });
     window.IMSPopup = {show: message => open(message, false), confirm: message => open(message, true)};
+    function updateMarksLabel(form) {
+        if (!form || !form.dataset.imsFinalSubmit) return;
+        const label = form.querySelector('[data-ims-marks-label]');
+        if (label) label.textContent = form.elements.namedItem('status')?.value === 'submitted' ? 'Submit Marks' : 'Save Draft';
+    }
+    document.querySelectorAll('form[data-ims-final-submit]').forEach(updateMarksLabel);
+    document.addEventListener('change', event => {
+        if (event.target.name === 'status') updateMarksLabel(event.target.form);
+    });
     const confirmed = new WeakSet();
     document.addEventListener('submit', function (event) {
         const form = event.target;
         if (!(form instanceof HTMLFormElement)) return;
         if (confirmed.delete(form)) return;
         const submitter = event.submitter;
-        const message = (submitter && submitter.dataset.imsConfirm) || form.dataset.imsConfirm;
+        const finalSubmission = form.dataset.imsFinalSubmit && form.elements.namedItem('status')?.value === 'submitted';
+        const message = (submitter && submitter.dataset.imsConfirm) || form.dataset.imsConfirm || (finalSubmission ? form.dataset.imsFinalSubmit : '');
         if (!message) return;
         event.preventDefault();
         event.stopImmediatePropagation();

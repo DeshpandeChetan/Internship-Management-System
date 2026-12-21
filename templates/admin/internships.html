@@ -65,7 +65,7 @@
                             </span>
                         </td>
                         <td>
-                            <span class="badge bg-{% if internship.verification_status == 'verified' %}success{% elif internship.verification_status == 'submitted' %}info{% elif internship.verification_status == 'draft' %}secondary{% elif internship.verification_status == 'rejected' %}danger{% else %}warning{% endif %}">
+                            <span class="badge bg-{% if internship.verification_status == 'verified' or internship.verification_status == 'approved' %}success{% elif internship.verification_status == 'submitted' or internship.verification_status == 'resubmitted' %}info{% elif internship.verification_status == 'rejected' %}danger{% else %}warning{% endif %}">
                                 {{ internship.get_verification_status_display }}
                             </span>
                         </td>
@@ -80,7 +80,7 @@
                                             <i class="fas fa-eye text-info me-2"></i> View Details
                                         </button>
                                     </li>
-                                    {% if internship.verification_status == 'submitted' or internship.verification_status == 'needs_correction' %}
+                                    {% if internship.verification_status == 'submitted' or internship.verification_status == 'resubmitted' or internship.verification_status == 'needs_correction' %}
                                     <li>
                                         <form method="post" action="{% url 'admin_internship_verify' internship.id %}">
                                             {% csrf_token %}
@@ -108,7 +108,7 @@
                         </td>
                     </tr>
 
-                    {% if internship.verification_status == 'submitted' or internship.verification_status == 'needs_correction' %}
+                    {% if internship.verification_status == 'submitted' or internship.verification_status == 'resubmitted' or internship.verification_status == 'needs_correction' %}
                     <div class="modal fade" id="requestChangesModal{{ internship.id }}" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
                         <div class="modal-dialog modal-lg">
                             <div class="modal-content">

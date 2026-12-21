@@ -11,7 +11,6 @@ from .models import (
     ConsolidatedScore,
     Department,
     InternshipRecord,
-    MentorAssignment,
     Notification,
     Organisation,
     Programme,
@@ -89,7 +88,7 @@ class InternshipRecordAdmin(admin.ModelAdmin):
     )
     raw_id_fields = ('student', 'organisation', 'created_by', 'updated_by', 'verified_by')
     date_hierarchy = 'created_on'
-    readonly_fields = ('created_on', 'updated_on', 'verified_at')
+    readonly_fields = ('created_on', 'updated_on', 'verified_at', 'evaluator_slot_one', 'evaluator_slot_two', 'slot_one_claimed_at', 'slot_two_claimed_at')
 
 
 @admin.register(BreakRecord)
@@ -99,23 +98,6 @@ class BreakRecordAdmin(admin.ModelAdmin):
     search_fields = ('student__register_number', 'student__name', 'reason', 'remarks')
     raw_id_fields = ('student',)
     exclude = ('approved_by',)
-    date_hierarchy = 'created_on'
-    readonly_fields = ('created_on', 'updated_on')
-
-
-@admin.register(MentorAssignment)
-class MentorAssignmentAdmin(admin.ModelAdmin):
-    list_display = (
-        'student', 'faculty_mentor', 'effective_from', 'effective_to',
-        'assignment_level', 'related_semester', 'is_active', 'assigned_by',
-    )
-    list_filter = ('assignment_level', 'is_active', 'effective_from', 'effective_to')
-    search_fields = (
-        'student__register_number', 'student__name',
-        'faculty_mentor__user__email', 'faculty_mentor__user__first_name',
-        'faculty_mentor__user__last_name', 'related_semester',
-    )
-    raw_id_fields = ('student', 'faculty_mentor', 'internship_record', 'assigned_by')
     date_hierarchy = 'created_on'
     readonly_fields = ('created_on', 'updated_on')
 

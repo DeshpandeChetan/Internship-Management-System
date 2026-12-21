@@ -21,20 +21,20 @@ class UserManagementRefinementTests(TestCase):
                                ('faculty@christuniversity.in', True), ('faculty@gmail.com', False),
                                ('faculty@christuniversity.in.evil.com', False)]:
             form = UserForm(dict(first_name='Faculty', last_name='Member', email=email,
-                                 role='faculty_mentor', is_active='on'))
+                                 role='evaluator', is_active='on'))
             self.assertEqual(form.is_valid(), allowed, form.errors)
             if not allowed:
                 self.assertIn('email', form.errors)
         response = self.client.post(reverse('admin_user_add'), dict(first_name='Faculty', last_name='Member',
-                                   email='external@gmail.com', role='faculty_mentor'))
+                                   email='external@gmail.com', role='evaluator'))
         self.assertFalse(User.objects.filter(email='external@gmail.com').exists())
 
     def test_bulk_validates_before_creating_accounts_and_reports_rows(self):
         stream = io.StringIO()
         writer = csv.writer(stream)
         writer.writerow(['FIRST_NAME', 'LAST_NAME', 'EMAIL', 'PHONE', 'ROLE'])
-        writer.writerow(['Faculty', 'Member', 'valid@law.christuniversity.in', '9876543210', 'faculty_mentor'])
-        writer.writerow(['External', 'Member', 'external@gmail.com', '', 'faculty_mentor'])
+        writer.writerow(['Faculty', 'Member', 'valid@law.christuniversity.in', '9876543210', 'evaluator'])
+        writer.writerow(['External', 'Member', 'external@gmail.com', '', 'evaluator'])
         writer.writerow(['Bad', 'Role', 'badrole@christuniversity.in', '', 'invalid'])
         writer.writerow(['Bad', 'Phone', 'badphone@christuniversity.in', '123', 'evaluator'])
         file = SimpleUploadedFile('users.csv', stream.getvalue().encode())

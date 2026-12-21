@@ -19,17 +19,10 @@
         <dt class="col-sm-3">Batch</dt><dd class="col-sm-9">{{ data.batch }}</dd>
         <dt class="col-sm-3">Degree Period</dt><dd class="col-sm-9">{{ data.degree_start_date }} &ndash; {{ data.degree_end_date }}</dd>
         <dt class="col-sm-3">Status</dt><dd class="col-sm-9">{{ data.status }}</dd>
-        <dt class="col-sm-3">Current Mentor</dt><dd class="col-sm-9">{{ data.current_mentor }}</dd>
         <dt class="col-sm-3">Remarks</dt><dd class="col-sm-9">{{ data.remarks|linebreaksbr }}</dd>
     </dl>
 </section>
 {% include 'includes/internship_progress.html' %}
-<section class="mt-4">
-    <h6 class="border-bottom pb-2">Mentor Assignment History</h6>
-    <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Mentor</th><th>From</th><th>To</th><th>Level</th><th>Semester</th><th>Active</th></tr></thead><tbody>
-        {% for assignment in data.mentor_history %}<tr><td>{{ assignment.mentor }}</td><td>{{ assignment.effective_from }}</td><td>{{ assignment.effective_to }}</td><td>{{ assignment.level }}</td><td>{{ assignment.semester }}</td><td>{{ assignment.active|yesno:'Yes,No' }}</td></tr>{% empty %}<tr><td colspan="6">No mentor assignments.</td></tr>{% endfor %}
-    </tbody></table></div>
-</section>
 <section class="mt-4">
     <h6 class="border-bottom pb-2">Break History</h6>
     {% for record in data.break_history %}<div class="border-bottom py-3 text-break">
@@ -42,11 +35,12 @@
 {% else %}
 {% for internship in internships %}
 <section class="border-bottom pb-4 mb-4 text-break" id="internship-{{ internship.pk }}">
+    {% include 'includes/internship_slots.html' %}
     <div class="d-flex flex-wrap justify-content-between gap-2 mb-3"><h6 class="mb-0">Internship {{ internship.internship_number }} &middot; {{ internship.organisation.name }}</h6><span class="badge bg-light text-dark border">{{ internship.get_completion_status_display }}</span></div>
     <dl class="row mb-0">
         <dt class="col-sm-3">Type</dt><dd class="col-sm-9">{{ internship.get_internship_type_display }}</dd>
         <dt class="col-sm-3">Period</dt><dd class="col-sm-9">{{ internship.start_date|date:'d M Y' }} &ndash; {{ internship.end_date|date:'d M Y' }} ({{ internship.duration }} days)</dd>
-        <dt class="col-sm-3">Mentor Verification Status</dt><dd class="col-sm-9">{{ internship.get_verification_status_display }}</dd>
+        <dt class="col-sm-3">Faculty Verification Status</dt><dd class="col-sm-9">{{ internship.get_verification_status_display }}</dd>
         <dt class="col-sm-3">Verified By</dt><dd class="col-sm-9">{% if internship.verified_by %}{{ internship.verified_by.get_full_name|default:internship.verified_by.email }}{% else %}-{% endif %}{% if internship.verified_at %} &middot; {{ internship.verified_at|date:'d M Y H:i' }}{% endif %}</dd>
         <dt class="col-sm-3">Mode</dt><dd class="col-sm-9">{{ internship.get_mode_display }}</dd>
         <dt class="col-sm-3">Semester</dt><dd class="col-sm-9">{{ internship.related_semester|default:'-' }}</dd>

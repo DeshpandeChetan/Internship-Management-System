@@ -6,12 +6,17 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django import forms
+from django.core.exceptions import ValidationError
+from django.db import OperationalError
 from django.http import JsonResponse
 from django.utils import timezone
-from django.db.models import Avg, Count
-from .models import InternshipRecord, AssessmentMarks, AssessmentComponent, AssessmentMarksHistory, MentorAssignment
+from django.db.models import Avg, Count, Q
+from .models import InternshipRecord, AssessmentMarks, AssessmentComponent, AssessmentMarksHistory
 from .forms import AssessmentMarksForm
+from .marks_access import can_write_marks, persist_faculty_marks, LOCK_MESSAGE
+from .evaluation_access import claimed_internships
 from .decorators import evaluator_required
+from apps.authentication.permissions import is_faculty_evaluator
 from apps.core.audit import log_action
 from apps.core.calculations import calculate_student_internship_progress
 from apps.core.notifications import send_notification, send_bulk_notification
@@ -46,9 +51,14 @@ def _notify_on_status_change(marks, old_status, request):
 
 
 def _can_access_assessment(user):
-    return user.is_authenticated and hasattr(user, 'profile') and user.profile.role in [
-        'admin', 'hod', 'evaluator', 'faculty_evaluator', 'faculty_mentor'
-    ]
+    return is_faculty_evaluator(user)
+
+
+def _marks_access_response(request, message=LOCK_MESSAGE):
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return JsonResponse({'success': False, 'errors': {'__all__': [message]}}, status=403)
+    messages.warning(request, message)
+    return redirect('faculty_marks_requests')
 
 
 def assessment_required(view_func):
@@ -60,25 +70,12 @@ def assessment_required(view_func):
     return wrapper
 
 
-def _assigned_student_ids(user):
-    if not hasattr(user, 'profile'):
-        return []
-    return MentorAssignment.objects.filter(
-        faculty_mentor=user.profile,
-        is_active=True
-    ).values_list('student_id', flat=True)
-
-
 def _assessment_internships_for(user):
-    internships = InternshipRecord.objects.filter(
-        verification_status='verified'
+    internships = claimed_internships(user).filter(
+        verification_status__in=['verified', 'approved']
     ).select_related('student', 'organisation').prefetch_related('assessment_marks__assessment_component')
 
     role = user.profile.role
-    if role == 'faculty_mentor':
-        internships = internships.filter(student_id__in=_assigned_student_ids(user))
-    elif role == 'hod' and user.profile.department_id:
-        internships = internships.filter(student__department=user.profile.department)
     return internships
 
 
@@ -92,12 +89,8 @@ def _marks_for(user):
     ).prefetch_related('edit_history__edited_by')
 
     role = user.profile.role
-    if role == 'faculty_mentor':
-        marks = marks.filter(internship_record__student_id__in=_assigned_student_ids(user))
-    elif role == 'hod' and user.profile.department_id:
-        marks = marks.filter(internship_record__student__department=user.profile.department)
-    elif role in ['evaluator', 'faculty_evaluator']:
-        marks = marks.filter(evaluator=user)
+    if role == 'evaluator':
+        marks = marks.filter(evaluator=user, internship_record__in=claimed_internships(user))
     return marks
 
 
@@ -111,15 +104,26 @@ def _snapshot(marks):
         'assessment_date': marks.assessment_date.isoformat() if marks.assessment_date else '',
         'status': marks.status,
         'remarks': marks.remarks,
+        'locked_by': str(marks.locked_by_id) if marks.locked_by_id else None,
+        'locked_at': marks.locked_at.isoformat() if marks.locked_at else None,
     }
 
 
-def _prepare_marks_form(form, internship=None):
+def _prepare_marks_form(form, internship=None, user=None):
     form.fields['internship_record'].widget = forms.HiddenInput()
     form.fields['assessment_component'].queryset = AssessmentComponent.objects.filter(is_active=True)
     form.fields['assessment_date'].required = True
+    if user and user.profile.role != 'admin':
+        form.fields['status'].choices = [('draft', 'Draft'), ('submitted', 'Submitted')]
+        if not form.is_bound and form.instance.status in ('approved', 'locked'):
+            form.initial['status'] = 'draft'
+        if internship:
+            from .models import MarksReopenRequest
+            form.allow_locked_edit = MarksReopenRequest.objects.filter(submission__faculty=user,
+                submission__internship=internship, status='approved', used_at__isnull=True).exists()
     if internship:
         form.fields['internship_record'].initial = internship
+        form.fields['internship_record'].queryset = InternshipRecord.objects.filter(pk=internship.pk)
 
 
 def _apply_component_defaults(marks):
@@ -160,6 +164,10 @@ def evaluator_dashboard(request):
         'recent_marks': recent_marks,
         'active_tab': 'evaluator_dashboard'
     }
+    context['claimed_internships_count'] = claimed_internships(request.user).count()
+    context['available_internships_count'] = InternshipRecord.objects.filter(
+        Q(evaluator_slot_one__isnull=True) | Q(evaluator_slot_two__isnull=True)
+    ).exclude(Q(evaluator_slot_one=request.user) | Q(evaluator_slot_two=request.user)).count()
     return render(request, 'evaluator/dashboard.html', context)
 
 
@@ -173,10 +181,11 @@ def pending_assessments(request):
             'internship_record': internship,
             'assessment_date': timezone.now().date()
         })
-        _prepare_marks_form(form, internship)
+        _prepare_marks_form(form, internship, request.user)
         assessment_rows.append({
             'internship': internship,
             'form': form,
+            'can_edit_marks': can_write_marks(request.user, internship),
             'internship_progress': calculate_student_internship_progress(internship.student),
         })
 
@@ -190,9 +199,11 @@ def pending_assessments(request):
 def enter_marks(request, pk):
     """Enter marks for assessment"""
     internship = get_object_or_404(_assessment_internships_for(request.user), pk=pk)
+    if not can_write_marks(request.user, internship):
+        return _marks_access_response(request)
     if request.method == 'POST':
         form = AssessmentMarksForm(request.POST, request.FILES)
-        _prepare_marks_form(form, internship)
+        _prepare_marks_form(form, internship, request.user)
         if form.is_valid():
             marks = form.save(commit=False)
             marks.internship_record = internship
@@ -201,18 +212,26 @@ def enter_marks(request, pk):
             if marks.status == 'locked':
                 marks.locked_by = request.user
                 marks.locked_at = timezone.now()
-            marks.save()
+            try:
+                if request.user.profile.role == 'evaluator':
+                    persist_faculty_marks(request.user, internship, marks)
+                else:
+                    marks.save()
+            except (ValidationError, OperationalError) as exc:
+                return _marks_access_response(request, ' '.join(exc.messages) if isinstance(exc, ValidationError) else 'Another submission is being processed. Please try again.')
             log_action(
                 request, 'CREATE', 'AssessmentMarks', record_id=marks.id,
                 new_value=f'{marks.assessment_component.name}: {marks.marks_awarded}/{marks.maximum_marks} ({marks.status})'
             )
             _notify_on_status_change(marks, old_status='draft', request=request)
-            messages.success(request, 'Assessment marks saved successfully!')
+            messages.success(request, 'Marks submitted. Further entry or editing for this internship requires Admin approval.'
+                             if request.user.profile.role == 'evaluator' and marks.status == 'submitted'
+                             else 'Assessment marks saved successfully!')
             return redirect('evaluator_history')
         return invalid_form_response(request, form)
         return redirect('evaluator_pending_assessments')
     form = AssessmentMarksForm(initial={'internship_record': internship, 'assessment_date': timezone.now().date()})
-    _prepare_marks_form(form, internship)
+    _prepare_marks_form(form, internship, request.user)
     return render(request, 'evaluator/enter_marks.html', {'internship': internship, 'form': form, 'active_tab': 'evaluator_pending_assessments'})
 
 
@@ -220,47 +239,63 @@ def enter_marks(request, pk):
 def edit_marks(request, pk):
     """Edit existing marks"""
     marks = get_object_or_404(_marks_for(request.user), pk=pk)
-    if marks.status == 'locked':
+    if request.user.profile.role == 'evaluator' and not can_write_marks(request.user, marks.internship_record):
+        return _marks_access_response(request)
+    if marks.status == 'locked' and request.user.profile.role == 'admin':
         messages.error(request, 'Locked marks cannot be edited.')
         return redirect('evaluator_history')
 
     if request.method == 'POST':
         old_values = _snapshot(marks)
         form = AssessmentMarksForm(request.POST, request.FILES, instance=marks)
-        _prepare_marks_form(form, marks.internship_record)
+        _prepare_marks_form(form, marks.internship_record, request.user)
         if form.is_valid():
             updated = form.save(commit=False)
-            updated.evaluator = request.user
+            if not updated.evaluator_id:
+                updated.evaluator = request.user
             _apply_component_defaults(updated)
             if updated.status == 'locked':
                 updated.locked_by = request.user
                 updated.locked_at = timezone.now()
-            updated.save()
+            try:
+                if request.user.profile.role == 'evaluator':
+                    persist_faculty_marks(request.user, marks.internship_record, updated, old_values,
+                                          request.POST.get('edit_reason', '').strip())
+                else:
+                    updated.save()
+            except (ValidationError, OperationalError) as exc:
+                return _marks_access_response(request, ' '.join(exc.messages) if isinstance(exc, ValidationError) else 'Another submission is being processed. Please try again.')
             new_values = _snapshot(updated)
             if old_values != new_values:
-                AssessmentMarksHistory.objects.create(
-                    assessment_marks=updated,
-                    edited_by=request.user,
-                    old_values=old_values,
-                    new_values=new_values,
-                    remarks=request.POST.get('edit_reason', '').strip()
-                )
+                if request.user.profile.role == 'admin':
+                    AssessmentMarksHistory.objects.create(
+                        assessment_marks=updated,
+                        edited_by=request.user,
+                        old_values=old_values,
+                        new_values=new_values,
+                        remarks=request.POST.get('edit_reason', '').strip()
+                    )
                 log_action(
                     request, 'UPDATE', 'AssessmentMarks', record_id=updated.id,
                     old_value=old_values, new_value=new_values
                 )
                 _notify_on_status_change(updated, old_values.get('status'), request)
-            messages.success(request, 'Marks updated successfully!')
+            messages.success(request, 'Marks submitted. Further entry or editing for this internship requires Admin approval.'
+                             if request.user.profile.role == 'evaluator' and updated.status == 'submitted'
+                             else 'Marks updated successfully!')
             return redirect('evaluator_history')
         return invalid_form_response(request, form)
     form = AssessmentMarksForm(instance=marks)
-    _prepare_marks_form(form, marks.internship_record)
+    _prepare_marks_form(form, marks.internship_record, request.user)
     return render(request, 'evaluator/enter_marks.html', {'marks': marks, 'internship': marks.internship_record, 'form': form, 'active_tab': 'evaluator_history'})
 
 
 @assessment_required
 def lock_marks(request, pk):
-    """Lock approved marks to prevent unauthorized changes."""
+    """Only Admin can lock approved marks."""
+    if request.user.profile.role != 'admin':
+        from django.http import HttpResponseForbidden
+        return HttpResponseForbidden('Only Admin can lock approved marks.')
     marks = get_object_or_404(_marks_for(request.user), pk=pk)
     if request.method != 'POST':
         return redirect('evaluator_history')
@@ -308,6 +343,8 @@ def mark_history(request, pk):
 def assessment_history(request):
     """View assessment history"""
     marks = _marks_for(request.user).order_by('-assessment_date', '-created_on')
+    for mark in marks:
+        mark.can_edit_current_user = (mark.status != 'locked') if request.user.profile.role == 'admin' else can_write_marks(request.user, mark.internship_record)
     return render(request, 'evaluator/history.html', {
         'marks': marks,
         'active_tab': 'evaluator_history'

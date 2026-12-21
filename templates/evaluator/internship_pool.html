@@ -1,0 +1,17 @@
+{% extends 'layout/base.html' %}
+{% block page_title %}Internship Evaluation Slots{% endblock %}
+{% block content %}
+<div class="table-responsive"><table class="table table-hover align-middle" id="evaluationPoolTable">
+<thead><tr><th>Student</th><th>Batch</th><th>Internship</th><th>Slot 1</th><th>Slot 2</th><th>Actions</th></tr></thead>
+<tbody>{% for row in rows %}{% with internship=row.internship %}<tr>
+<td>{{ internship.student.register_number }} - {{ internship.student.name }}</td>
+<td>{{ internship.student.batch.name|default:'-' }}</td>
+<td>{{ internship.get_internship_type_display }} {{ internship.internship_number }}</td>
+{% for slot in internship.evaluator_slots %}<td>{% if slot.evaluator %}<span class="badge bg-secondary">Claimed</span><div class="small text-break">{{ slot.evaluator.get_full_name|default:slot.evaluator.email }}</div>{% else %}<span class="badge bg-success">Available</span>{% endif %}</td>{% endfor %}
+<td><div class="d-flex flex-wrap gap-2">
+{% if row.can_claim %}<form method="post" action="{% url 'evaluator_claim_internship' internship.pk %}" data-ims-confirm="Claim an evaluator slot for this internship?">{% csrf_token %}<button class="btn btn-sm btn-primary" type="submit"><i class="fas fa-hand-pointer me-1"></i>Claim Slot</button></form>{% endif %}
+{% if row.can_view %}{% if user.profile.role == 'admin' %}<a class="btn btn-sm btn-outline-primary" href="{% url 'admin_student_internships' internship.student_id %}#internship-{{ internship.pk }}">Open</a>{% else %}<a class="btn btn-sm btn-outline-primary" href="{% url 'evaluator_verify_internship' internship.pk %}">Open</a>{% endif %}{% elif not row.can_claim %}<span class="text-muted small">Both slots occupied</span>{% endif %}
+</div></td></tr>{% endwith %}{% empty %}<tr><td colspan="6">No internships available.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}
+{% block extra_js %}<script>$(function () { $('#evaluationPoolTable').DataTable({columnDefs: [{targets: -1, orderable: false, searchable: false}]}); });</script>{% endblock %}

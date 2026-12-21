@@ -5,6 +5,7 @@ from django.contrib.auth.models import User
 from apps.authentication.models import UserProfile
 from apps.authentication.validators import validate_mobile_number
 from .recycle import RecyclableModel
+from .internship_validators import validate_internship_pdf
 
 class Department(RecyclableModel):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -189,15 +190,20 @@ class InternshipRecord(RecyclableModel):
     )
     
     VERIFICATION_STATUS = (
-        ('draft', 'Draft'),
         ('submitted', 'Submitted'),
+        ('resubmitted', 'Resubmitted'),
         ('verified', 'Verified'),
+        ('approved', 'Approved'),
         ('needs_correction', 'Needs Correction'),
         ('rejected', 'Rejected'),
     )
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name='internships')
+    evaluator_slot_one = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='evaluation_slots_one')
+    evaluator_slot_two = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='evaluation_slots_two')
+    slot_one_claimed_at = models.DateTimeField(null=True, blank=True)
+    slot_two_claimed_at = models.DateTimeField(null=True, blank=True)
     organisation = models.ForeignKey(Organisation, on_delete=models.CASCADE, related_name='internships')
     internship_type = models.CharField(max_length=20, choices=INTERNSHIP_TYPES, default='regular')
     internship_number = models.CharField(max_length=20, help_text="1-8 or Assessment")
@@ -207,14 +213,14 @@ class InternshipRecord(RecyclableModel):
     mode = models.CharField(max_length=20, choices=(('offline', 'Offline'), ('online', 'Online'), ('hybrid', 'Hybrid')), default='offline')
     academic_phase = models.CharField(max_length=50, blank=True)
     nature_of_work = models.TextField(blank=True)
-    supporting_document = models.FileField(upload_to='internship_documents/', blank=True, null=True)
-    certificate_upload = models.FileField(upload_to='internship_certificates/', blank=True, null=True)
-    report_upload = models.FileField(upload_to='internship_reports/', blank=True, null=True)
+    supporting_document = models.FileField(upload_to='internship_documents/', blank=True, null=True, validators=[validate_internship_pdf])
+    certificate_upload = models.FileField(upload_to='internship_certificates/', blank=True, null=True, validators=[validate_internship_pdf])
+    report_upload = models.FileField(upload_to='internship_reports/', blank=True, null=True, validators=[validate_internship_pdf])
     date_override_approved = models.BooleanField(default=False)
     date_override_reason = models.TextField(blank=True)
     submission_date = models.DateField(null=True, blank=True)
     completion_status = models.CharField(max_length=20, choices=COMPLETION_STATUS, default='pending')
-    verification_status = models.CharField(max_length=20, choices=VERIFICATION_STATUS, default='draft')
+    verification_status = models.CharField(max_length=20, choices=VERIFICATION_STATUS, default='submitted')
     verified_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='verified_internships')
     verified_at = models.DateTimeField(null=True, blank=True)
     remarks = models.TextField(blank=True)
@@ -225,6 +231,10 @@ class InternshipRecord(RecyclableModel):
     
     class Meta:
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(evaluator_slot_one__isnull=True) | models.Q(evaluator_slot_two__isnull=True) | ~models.Q(evaluator_slot_one=models.F('evaluator_slot_two')),
+                name='distinct_internship_evaluators',
+            ),
             # Only regular (1-8) and assessment internships must have a unique
             # number per student at the database level - additional/repeated
             # internships are intentionally allowed to reuse a number (e.g. a
@@ -241,6 +251,30 @@ class InternshipRecord(RecyclableModel):
         if self.start_date and self.end_date:
             return (self.end_date - self.start_date).days
         return None
+
+    @property
+    def evaluator_slots(self):
+        return [
+            {'number': 1, 'evaluator': self.evaluator_slot_one, 'claimed_at': self.slot_one_claimed_at},
+            {'number': 2, 'evaluator': self.evaluator_slot_two, 'claimed_at': self.slot_two_claimed_at},
+        ]
+
+    @property
+    def occupied_evaluator_slots(self):
+        return int(self.evaluator_slot_one_id is not None) + int(self.evaluator_slot_two_id is not None)
+
+    def save(self, *args, **kwargs):
+        # Only atomic claim updates write slots; a stale edit must not undo a concurrent claim.
+        if not self._state.adding:
+            slots = {'evaluator_slot_one', 'evaluator_slot_two', 'slot_one_claimed_at', 'slot_two_claimed_at'}
+            slots.update({'evaluator_slot_one_id', 'evaluator_slot_two_id'})
+            if kwargs.get('update_fields') is None:
+                deferred = self.get_deferred_fields()
+                kwargs['update_fields'] = [field.name for field in self._meta.concrete_fields
+                                          if not field.primary_key and field.name not in slots and field.attname not in deferred]
+            else:
+                kwargs['update_fields'] = [field for field in kwargs['update_fields'] if field not in slots]
+        return super().save(*args, **kwargs)
 
     @property
     def documents(self):
@@ -299,6 +333,7 @@ class BreakRecord(RecyclableModel):
 # ============================================
 
 class MentorAssignment(RecyclableModel):
+    """Historical allocations only; never used for current evaluation access or allocation."""
     ASSIGNMENT_LEVELS = (
         ('programme', 'Programme'),
         ('batch', 'Batch'),
@@ -331,21 +366,6 @@ class MentorAssignment(RecyclableModel):
     class Meta:
         ordering = ['-effective_from']
     
-    @property
-    def is_current(self):
-        from django.utils import timezone
-        today = timezone.localdate()
-        return self.is_active and self.effective_from <= today and (self.effective_to is None or self.effective_to >= today)
-
-    def save(self, *args, **kwargs):
-        """Auto-deactivate if effective_to date has passed"""
-        from django.utils import timezone
-        
-        # If effective_to is set and is in the past, auto set is_active=False
-        if self.effective_to and self.effective_to < timezone.now().date():
-            self.is_active = False
-        
-        super().save(*args, **kwargs)
 
 
 class AssessmentComponent(RecyclableModel):
@@ -401,6 +421,35 @@ class AssessmentMarks(RecyclableModel):
     
     class Meta:
         ordering = ['-created_on']
+
+
+class FacultyInternshipSubmission(models.Model):
+    internship = models.ForeignKey(InternshipRecord, on_delete=models.CASCADE, related_name='faculty_submissions')
+    faculty = models.ForeignKey(User, on_delete=models.CASCADE, related_name='internship_submissions')
+    is_locked = models.BooleanField(default=False)
+    first_submitted_at = models.DateTimeField(null=True, blank=True)
+    last_submitted_at = models.DateTimeField(null=True, blank=True)
+    submission_count = models.PositiveIntegerField(default=0)
+    write_version = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['internship', 'faculty'], name='unique_faculty_internship_submission')]
+
+
+class MarksReopenRequest(models.Model):
+    STATUS_CHOICES = (('pending', 'Pending'), ('approved', 'Approved'), ('rejected', 'Rejected'))
+    submission = models.ForeignKey(FacultyInternshipSubmission, on_delete=models.CASCADE, related_name='reopen_requests')
+    reason = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='pending')
+    requested_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='marks_request_decisions')
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.TextField(blank=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-requested_at', '-pk']
+        constraints = [models.UniqueConstraint(fields=['submission'], condition=models.Q(status='pending'), name='one_pending_marks_reopen_request')]
 
 
 class AssessmentMarksHistory(models.Model):

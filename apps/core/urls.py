@@ -3,14 +3,19 @@ from django.urls import path
 from . import views
 from . import admin_views
 from . import student_views
-from . import mentor_views
+from . import verification_views
 from . import evaluator_views
-from . import hod_views
+from . import admin_review_views
 from . import recycle_views
+from . import marks_request_views
 from .documents import download_internship_document
 from .documents import download_internship_document
 
 urlpatterns = [
+    path('evaluator/marks-requests/', marks_request_views.faculty_requests, name='faculty_marks_requests'),
+    path('evaluator/internships/<uuid:pk>/marks-request/', marks_request_views.request_reopen, name='request_marks_reopen'),
+    path('admin/marks-requests/', marks_request_views.admin_requests, name='admin_marks_requests'),
+    path('admin/marks-requests/<int:pk>/', marks_request_views.review_request, name='admin_review_marks_request'),
     path('internships/<uuid:pk>/documents/<str:field>/', download_internship_document, name='internship_document_download'),
     path('internships/<uuid:pk>/documents/<str:field>/', download_internship_document, name='internship_document_download'),
     # Dashboard
@@ -110,14 +115,6 @@ urlpatterns = [
     path('admin/assessment-config/<uuid:pk>/detail/', admin_views.assessment_component_detail, name='admin_assessment_component_detail'),
     path('admin/assessment-config/<uuid:pk>/edit/', admin_views.assessment_component_edit, name='admin_assessment_component_edit'),
     
-    # Mentor Assignment
-    path('admin/mentor-assignments/', admin_views.mentor_assignment_list, name='admin_mentor_assignments'),
-    path('admin/mentor-assignments/add/', admin_views.mentor_assignment_add, name='admin_mentor_assignment_add'),
-    path('admin/mentor-assignments/<uuid:pk>/delete/', admin_views.mentor_assignment_delete, name='admin_mentor_assignment_delete'),
-    path('admin/mentor-assignments/<uuid:pk>/detail/', admin_views.mentor_assignment_detail, name='admin_mentor_assignment_detail'),
-    path('admin/mentor-assignments/<uuid:pk>/edit/', admin_views.mentor_assignment_edit, name='admin_mentor_assignment_edit'),
-    path('admin/mentor-assignments/<uuid:pk>/toggle/', admin_views.mentor_assignment_toggle, name='admin_mentor_assignment_toggle'),
-    
     # Reports
     path('admin/reports/', admin_views.admin_reports, name='admin_reports'),
     path('admin/consolidated/', admin_views.consolidated_report, name='consolidated_report'),
@@ -133,7 +130,6 @@ urlpatterns = [
     path('student/internships/<uuid:pk>/edit/', student_views.internship_edit, name='student_internship_edit'),
     path('student/internships/<uuid:pk>/toggle/', student_views.internship_toggle, name='student_internship_toggle'),
     path('student/internships/<uuid:pk>/delete/', student_views.internship_delete, name='student_internship_delete'),
-    path('student/mentor/', student_views.my_mentor, name='my_mentor'),
     path('student/marks/', student_views.my_marks, name='my_marks'),
     path('student/breaks/', student_views.my_breaks, name='student_breaks'),
     path('student/breaks/add/', student_views.break_add, name='student_add_break'),
@@ -141,20 +137,19 @@ urlpatterns = [
     path('student/breaks/<uuid:pk>/delete/', student_views.break_delete, name='student_break_delete'),
     
     # ============================================
-    # MENTOR URLS
-    # ============================================
-    path('mentor/dashboard/', mentor_views.mentor_dashboard, name='mentor_dashboard'),
-    path('mentor/students/', mentor_views.assigned_students, name='mentor_assigned_students'),
-    path('mentor/students/<uuid:pk>/', mentor_views.student_detail, name='mentor_student_detail'),
-    path('mentor/pending-verification/', mentor_views.pending_verification, name='mentor_pending_verification'),
-    path('mentor/verify/<uuid:pk>/', mentor_views.verify_internship, name='mentor_verify_internship'),
-    path('mentor/internships/<uuid:pk>/', mentor_views.internship_detail, name='mentor_internship_detail'),
-    path('mentor/marks/enter/<uuid:pk>/', mentor_views.enter_marks, name='mentor_enter_marks'),
-    path('mentor/all-internships/', mentor_views.all_internships, name='mentor_all_internships'),
-    
-    # ============================================
     # EVALUATOR URLS
+    path('evaluator/students/', verification_views.student_list, name='evaluator_students'),
+    path('evaluator/students/<uuid:pk>/', verification_views.student_detail, name='evaluator_student_detail'),
+    path('evaluator/pending-verification/', verification_views.pending_verification, name='evaluator_pending_verification'),
+    path('evaluator/verify/<uuid:pk>/', verification_views.verify_internship, name='evaluator_verify_internship'),
+    path('evaluator/internships/<uuid:pk>/', verification_views.internship_detail, name='evaluator_internship_detail'),
+    path('evaluator/all-internships/', verification_views.all_internships, name='evaluator_all_internships'),
+    path('admin/approvals/', admin_review_views.approvals, name='admin_approvals'),
+    path('admin/approvals/<uuid:pk>/approve/', admin_review_views.approve_record, name='admin_approve_internship'),
+    path('admin/approvals/<uuid:pk>/reject/', admin_review_views.reject_record, name='admin_reject_internship'),
     # ============================================
+    path('evaluator/internships/<uuid:pk>/claim/', verification_views.claim, name='evaluator_claim_internship'),
+    path('admin/evaluator-slots/', verification_views.all_internships, name='admin_evaluator_slots'),
     path('evaluator/dashboard/', evaluator_views.evaluator_dashboard, name='evaluator_dashboard'),
     path('evaluator/pending-assessments/', evaluator_views.pending_assessments, name='evaluator_pending_assessments'),
     path('evaluator/marks/enter/<uuid:pk>/', evaluator_views.enter_marks, name='evaluator_enter_marks'),
@@ -162,17 +157,6 @@ urlpatterns = [
     path('evaluator/marks/<uuid:pk>/lock/', evaluator_views.lock_marks, name='evaluator_lock_marks'),
     path('evaluator/marks/<uuid:pk>/history/', evaluator_views.mark_history, name='evaluator_mark_history'),
     path('evaluator/history/', evaluator_views.assessment_history, name='evaluator_history'),
-    
-    # ============================================
-    # HOD URLS
-    # ============================================
-    path('hod/dashboard/', hod_views.hod_dashboard, name='hod_dashboard'),
-    path('hod/students/', hod_views.student_list, name='hod_students'),
-    path('hod/reports/', hod_views.reports, name='hod_reports'),
-    path('hod/reports/consolidated/', hod_views.consolidated_report, name='hod_consolidated_report'),
-    path('hod/approvals/', hod_views.approvals, name='hod_approvals'),
-    path('hod/approve/<uuid:pk>/', hod_views.approve_record, name='hod_approve'),
-    path('hod/reject/<uuid:pk>/', hod_views.reject_record, name='hod_reject'),
     
     # ============================================
     # REPORTS (Shared)

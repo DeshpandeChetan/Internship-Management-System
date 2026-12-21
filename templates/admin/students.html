@@ -591,7 +591,7 @@ function viewStudentInternship(id) {
         Object.entries(data).forEach(([key, value]) => {
             const row = document.createElement('p');
             const label = document.createElement('strong');
-            label.textContent = (key === 'verification_status' ? 'Mentor Verification Status' : key.replaceAll('_', ' ')) + ': ';
+            label.textContent = (key === 'verification_status' ? 'Faculty Verification Status' : key.replaceAll('_', ' ')) + ': ';
             row.append(label, document.createTextNode(Array.isArray(value) ? value.join(', ') : String(value ?? '-')));
             body.appendChild(row);
         });

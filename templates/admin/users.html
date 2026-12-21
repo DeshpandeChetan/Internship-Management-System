@@ -155,8 +155,8 @@
                     <td>{{ profile.user.email }}</td>
                     <td>{{ profile.user.get_full_name|default:"-" }}</td>
                     <td>
-                        <span class="badge bg-{% if profile.role == 'admin' %}danger{% elif profile.role == 'faculty_mentor' %}info{% elif profile.role == 'evaluator' %}primary{% elif profile.role == 'hod' %}secondary{% else %}success{% endif %}">
-                            {{ profile.get_role_display }}
+                        <span class="badge bg-{% if profile.role == 'admin' %}danger{% elif profile.role == 'evaluator' %}primary{% else %}success{% endif %}">
+                            {{ profile.get_role_display|default:'Pending role assignment' }}
                         </span>
                     </td>
                     <td>{{ profile.department.name|default:"-" }}</td>

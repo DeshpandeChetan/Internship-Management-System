@@ -1,0 +1,21 @@
+{% extends 'layout/base.html' %}
+{% block page_title %}Marks Edit Requests{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3"><h6 class="mb-0">Faculty Requests</h6><span class="badge bg-warning text-dark">Pending: {{ pending_count }}</span></div>
+<div class="table-responsive"><table class="table table-hover align-middle">
+<thead><tr><th>Faculty</th><th>Student / Internship</th><th>Reason</th><th>Requested On</th><th>Status</th><th>Decision By / Date</th><th>Admin Note</th><th>Permission Used On</th><th>Actions</th></tr></thead>
+<tbody>{% for entry in requests %}<tr>
+<td>{{ entry.submission.faculty.get_full_name|default:entry.submission.faculty.email }}</td><td>{{ entry.submission.internship.student.register_number }} / {{ entry.submission.internship.internship_number }}</td>
+<td class="text-break">{{ entry.reason|default:'-' }}</td><td>{{ entry.requested_at|date:'d M Y H:i' }}</td><td>{{ entry.get_status_display }}</td>
+<td>{% if entry.decided_by %}{{ entry.decided_by.get_full_name|default:entry.decided_by.email }}<br>{{ entry.decided_at|date:'d M Y H:i' }}{% else %}-{% endif %}</td>
+<td class="text-break">{{ entry.decision_note|default:'-' }}</td><td>{{ entry.used_at|date:'d M Y H:i'|default:'-' }}</td>
+<td>{% if entry.status == 'pending' %}<button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#reviewMarks{{ entry.pk }}">Review</button>{% else %}<span class="text-muted">Reviewed</span>{% endif %}</td>
+</tr>{% empty %}<tr><td colspan="9">No marks edit requests.</td></tr>{% endfor %}</tbody></table></div>
+{% for entry in requests %}{% if entry.status == 'pending' %}
+<div class="modal fade" id="reviewMarks{{ entry.pk }}" tabindex="-1" data-bs-backdrop="static"><div class="modal-dialog"><div class="modal-content">
+<div class="modal-header bg-primary text-white"><h5 class="modal-title">Review Marks Access Request</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div>
+<form method="post" action="{% url 'admin_review_marks_request' entry.pk %}">{% csrf_token %}
+<div class="modal-body"><p>{{ entry.submission.faculty.get_full_name|default:entry.submission.faculty.email }} - {{ entry.submission.internship.student.register_number }} / Internship {{ entry.submission.internship.internship_number }}</p><p class="text-break">{{ entry.reason|default:'No reason provided.' }}</p><label class="form-label" for="decisionNote{{ entry.pk }}">Admin Note (optional)</label><textarea class="form-control" name="note" id="decisionNote{{ entry.pk }}" rows="3"></textarea></div>
+<div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" name="decision" value="rejected" class="btn btn-danger" data-ims-confirm="Reject this request? Marks will remain locked.">Reject</button><button type="submit" name="decision" value="approved" class="btn btn-success" data-ims-confirm="Allow this faculty member to edit marks for this internship until their next submission?">Approve</button></div>
+</form></div></div></div>{% endif %}{% endfor %}
+{% endblock %}

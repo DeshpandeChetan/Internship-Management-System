@@ -19,7 +19,7 @@
             </div>
         </div>
 
-        <form method="post" enctype="multipart/form-data">
+        <form method="post" enctype="multipart/form-data" {% if user.profile.role == 'evaluator' %}data-ims-final-submit="Submit these marks? After submission, you cannot add or edit marks for this internship without Admin approval."{% endif %}>
             {% include 'includes/internship_documents.html' %}
             {% csrf_token %}
             {% for field in form %}
@@ -41,8 +41,8 @@
                 <textarea name="edit_reason" class="form-control" rows="2" placeholder="Reason for updating this marks entry"></textarea>
             </div>
             {% endif %}
-            <button type="submit" class="btn btn-primary">
-                <i class="fas fa-save"></i> Save Marks
+            <button type="submit" class="btn btn-primary" data-ims-marks-save>
+                <i class="fas fa-save"></i> <span data-ims-marks-label>{% if user.profile.role == 'evaluator' %}Save Draft{% else %}Save Marks{% endif %}</span>
             </button>
             <a href="{% if marks %}{% url 'evaluator_history' %}{% else %}{% url 'evaluator_pending_assessments' %}{% endif %}" class="btn btn-secondary">Cancel</a>
         </form>

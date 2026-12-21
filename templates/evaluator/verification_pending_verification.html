@@ -5,28 +5,28 @@
 {% block extra_css %}
 <style>
     @media (min-width: 769px) {
-        .mentor-verification-card,
-        .mentor-verification-card .card-body,
-        .mentor-verification-card .dataTables_wrapper,
-        .mentor-verification-card .table-responsive {
+        .evaluator-verification-card,
+        .evaluator-verification-card .card-body,
+        .evaluator-verification-card .dataTables_wrapper,
+        .evaluator-verification-card .table-responsive {
             overflow: visible !important;
         }
     }
 
     @media (max-width: 768px) {
-        .mentor-verification-card .table-responsive {
+        .evaluator-verification-card .table-responsive {
             overflow-x: auto !important;
         }
     }
 
-    .mentor-verification-card .dropdown-menu {
+    .evaluator-verification-card .dropdown-menu {
         z-index: 9999 !important;
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="card mentor-verification-card">
+<div class="card evaluator-verification-card">
     <div class="card-header">
         <h5>Pending Verification Requests</h5>
     </div>
@@ -68,7 +68,7 @@
                                         </button>
                                     </li>
                                     <li>
-                                        <form method="post" action="{% url 'mentor_verify_internship' internship.id %}">
+                                        <form method="post" action="{% url 'evaluator_verify_internship' internship.id %}">
                                             {% csrf_token %}
                                             <button type="button" data-internship-decision="verified" name="action" value="verified" class="dropdown-item">
                                                 <i class="fas fa-check text-success me-2"></i> Verify
@@ -81,7 +81,7 @@
                                         </button>
                                     </li>
                                     <li>
-                                        <form method="post" action="{% url 'mentor_verify_internship' internship.id %}">
+                                        <form method="post" action="{% url 'evaluator_verify_internship' internship.id %}">
                                             {% csrf_token %}
                                             <button type="button" data-internship-decision="rejected" name="action" value="rejected" class="dropdown-item">
                                                 <i class="fas fa-times text-danger me-2"></i> Reject
@@ -100,7 +100,7 @@
                                     <h5 class="modal-title"><i class="fas fa-edit me-2"></i>Request Changes</h5>
                                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                                 </div>
-                                <form method="post" action="{% url 'mentor_verify_internship' internship.id %}">
+                                <form method="post" action="{% url 'evaluator_verify_internship' internship.id %}">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="needs_correction">
                                     <div class="modal-body">
@@ -152,7 +152,7 @@
 {% include 'includes/internship_decision.html' %}
 <script>
     function viewInternship(id) {
-        fetch(`/dashboard/mentor/internships/${id}/`)
+        fetch(`/dashboard/evaluator/internships/${id}/`)
             .then(response => response.json())
             .then(data => {
                 document.getElementById('viewModalBody').innerHTML = `

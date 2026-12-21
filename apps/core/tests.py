@@ -3,117 +3,7 @@ from datetime import timedelta
 from django.contrib.auth.models import User
 from django.utils import timezone
 from apps.authentication.models import UserProfile
-from .forms import MentorAssignmentForm
 from .models import MentorAssignment, Student
-
-
-class MentorHistoryTests(TestCase):
-    def setUp(self):
-        self.student = Student.objects.create(register_number='TEST1', name='Student', email='student@test.com')
-        self.mentors = [UserProfile.objects.create(user=User.objects.create_user(username=f'mentor{i}'), role='faculty_mentor') for i in range(2)]
-        self.today = timezone.localdate()
-        self.old = MentorAssignment.objects.create(student=self.student, faculty_mentor=self.mentors[0], effective_from=self.today - timedelta(days=30))
-
-    def form(self, instance=None, **changes):
-        data = dict(student=str(self.student.pk), faculty_mentor=str(self.mentors[1].pk), effective_from=self.today.isoformat(), no_end_date='on', assignment_level='student')
-        data.update(changes)
-        return MentorAssignmentForm(data, instance=instance)
-
-    def test_reassignment_preserves_previous(self):
-        form = self.form()
-        self.assertTrue(form.is_valid(), form.errors)
-        new = form.save()
-        self.old.refresh_from_db()
-        self.assertEqual(self.old.effective_to, self.today - timedelta(days=1))
-        self.assertFalse(self.old.is_active)
-        self.assertEqual(self.old.faculty_mentor, self.mentors[0])
-        self.assertIsNone(new.effective_to)
-        self.assertTrue(new.is_current)
-
-    def test_editing_mentor_creates_history(self):
-        old_id = self.old.pk
-        form = self.form(instance=self.old)
-        self.assertTrue(form.is_valid(), form.errors)
-        new = form.save()
-        self.assertNotEqual(new.pk, old_id)
-        self.assertEqual(MentorAssignment.objects.count(), 2)
-
-    def test_end_date_required(self):
-        form = self.form(no_end_date='')
-        self.assertFalse(form.is_valid())
-        self.assertIn('effective_to', form.errors)
-
-    def test_co_mentor_preserves_current(self):
-        form = self.form(allow_co_mentor='on')
-        self.assertTrue(form.is_valid(), form.errors)
-        form.save()
-        self.old.refresh_from_db()
-        self.assertIsNone(self.old.effective_to)
-
-    def test_future_assignment_not_current_early(self):
-        form = self.form(effective_from=(self.today + timedelta(days=10)).isoformat())
-        self.assertTrue(form.is_valid(), form.errors)
-        future = form.save()
-        self.old.refresh_from_db()
-        self.assertTrue(self.old.is_current)
-        self.assertFalse(future.is_current)
-
-    def test_admin_assignment_list_only_contains_current_assignments(self):
-        from django.urls import reverse
-        admin = User.objects.create_superuser('listadmin', 'listadmin@test.com', 'password')
-        self.client.force_login(admin)
-        MentorAssignment.objects.create(student=self.student, faculty_mentor=self.mentors[1],
-            effective_from=self.today + timedelta(days=3))
-        MentorAssignment.objects.create(student=self.student, faculty_mentor=self.mentors[1],
-            effective_from=self.today - timedelta(days=10), is_active=False)
-        MentorAssignment.objects.create(student=self.student, faculty_mentor=self.mentors[1],
-            effective_from=self.today - timedelta(days=20), effective_to=self.today - timedelta(days=1))
-        response = self.client.get(reverse('admin_mentor_assignments'))
-        self.assertEqual(list(response.context['assignments']), [self.old])
-        self.assertEqual(self.student.mentor_assignments.count(), 4)
-
-    def test_reassignment_cannot_start_on_previous_start(self):
-        form = self.form(effective_from=self.old.effective_from.isoformat())
-        self.assertFalse(form.is_valid())
-        self.assertIn('effective_from', form.errors)
-
-    def test_checked_option_ignores_stale_date(self):
-        form = self.form(effective_to='invalid-date')
-        self.assertTrue(form.is_valid(), form.errors)
-        self.assertIsNone(form.save().effective_to)
-
-    def test_end_date_before_start_rejected(self):
-        form = self.form(no_end_date='', effective_to=(self.today - timedelta(days=1)).isoformat())
-        self.assertFalse(form.is_valid())
-        self.assertIn('effective_to', form.errors)
-
-    def test_exact_duplicate_rejected_even_with_co_mentoring(self):
-        for co_mentor in ('', 'on'):
-            with self.subTest(co_mentor=co_mentor):
-                form = self.form(
-                    faculty_mentor=str(self.mentors[0].pk),
-                    effective_from=self.old.effective_from.isoformat(),
-                    allow_co_mentor=co_mentor,
-                )
-                self.assertFalse(form.is_valid())
-                self.assertIn('already exists', str(form.non_field_errors()))
-        self.assertEqual(MentorAssignment.objects.count(), 1)
-
-    def test_exact_duplicate_with_finite_dates_rejected(self):
-        self.old.effective_to = self.today
-        self.old.save()
-        form = self.form(faculty_mentor=str(self.mentors[0].pk),
-                         effective_from=self.old.effective_from.isoformat(),
-                         effective_to=self.today.isoformat(), no_end_date='')
-        self.assertFalse(form.is_valid())
-        self.assertIn('already exists', str(form.non_field_errors()))
-
-    def test_unchanged_edit_is_not_duplicate(self):
-        form = self.form(instance=self.old, faculty_mentor=str(self.mentors[0].pk),
-                         effective_from=self.old.effective_from.isoformat())
-        self.assertTrue(form.is_valid(), form.errors)
-        form.save()
-        self.assertEqual(MentorAssignment.objects.count(), 1)
 
 
 class InternshipAcademicPeriodTests(TestCase):
@@ -130,7 +20,7 @@ class InternshipAcademicPeriodTests(TestCase):
 
     def form(self, start, end, **changes):
         from .student_views import student_internship_form
-        data = dict(organisation=str(self.organisation.pk), internship_type='additional',
+        data = dict(organisation_name=self.organisation.name, internship_type='additional',
                     internship_number='Extra', start_date=start.isoformat(), end_date=end.isoformat(),
                     mode='offline', completion_status='pending')
         data.update(changes)
@@ -216,7 +106,7 @@ class DeletedContentTests(TestCase):
         from django.urls import reverse
         self.assertEqual(self.client.get(reverse('admin_programme_delete', args=[self.programme.pk])).status_code, 405)
         user = User.objects.create_user('binmentor', 'binmentor@test.com')
-        UserProfile.objects.create(user=user, role='faculty_mentor', is_approved=True)
+        UserProfile.objects.create(user=user, role='evaluator', is_approved=True)
         self.client.force_login(user)
         for name, args in [('admin_deleted_content', []), ('admin_deleted_restore', ['batch', self.batch.pk])]:
             self.assertEqual(self.client.post(reverse(name, args=args)).status_code, 302)
@@ -224,7 +114,7 @@ class DeletedContentTests(TestCase):
     def test_user_delete_blocks_login_without_changing_activation(self):
         from django.urls import reverse
         user = User.objects.create_user('binuser', 'binuser@test.com')
-        profile = UserProfile.objects.create(user=user, role='faculty_mentor', is_approved=True)
+        profile = UserProfile.objects.create(user=user, role='evaluator', is_approved=True)
         self.client.post(reverse('admin_user_delete', args=[profile.pk]))
         archived = UserProfile.all_objects.get(pk=profile.pk)
         self.assertTrue(archived.is_active)
@@ -237,7 +127,7 @@ class DeletedContentTests(TestCase):
         from django.test import RequestFactory
         from apps.authentication.admin import CustomUserAdmin
         user = User.objects.create_user('adminbin', 'adminbin@test.com')
-        profile = UserProfile.objects.create(user=user, role='faculty_mentor', is_approved=True)
+        profile = UserProfile.objects.create(user=user, role='evaluator', is_approved=True)
         request = RequestFactory().post('/admin/auth/user/')
         request.user = self.admin
         CustomUserAdmin(User, admin.site).delete_queryset(request, User.objects.filter(pk__in=[user.pk, self.admin.pk]))
@@ -256,7 +146,7 @@ class DeletedContentTests(TestCase):
     def test_unreferenced_user_permanent_delete_removes_identity(self):
         from django.urls import reverse
         user = User.objects.create_user('removebin', 'removebin@test.com')
-        profile = UserProfile.objects.create(user=user, role='faculty_mentor', is_approved=True)
+        profile = UserProfile.objects.create(user=user, role='evaluator', is_approved=True)
         profile.delete()
         self.client.post(reverse('admin_deleted_permanent', args=['userprofile', profile.pk]))
         self.assertFalse(User.objects.filter(pk=user.pk).exists())
@@ -306,7 +196,7 @@ class DeletedContentTests(TestCase):
         from django.urls import reverse
         from .models import AuditLog
         user = User.objects.create_user('pastmentor', 'pastmentor@test.com')
-        profile = UserProfile.objects.create(user=user, role='faculty_mentor', is_approved=True)
+        profile = UserProfile.objects.create(user=user, role='evaluator', is_approved=True)
         student = Student.objects.create(register_number='PAST', name='Student', email='past@test.com')
         assignment = MentorAssignment.objects.create(student=student, faculty_mentor=profile, effective_from=timezone.localdate(), assigned_by=user)
         audit = AuditLog.objects.create(user=user, action='CREATE', module='Test')
@@ -323,7 +213,7 @@ class DeletedContentTests(TestCase):
     def test_role_search_by_name_and_email(self):
         from django.urls import reverse
         user = User.objects.create_user('rolesearch', 'rolesearch@test.com', first_name='Distinctive')
-        profile = UserProfile.objects.create(user=user, role='faculty_mentor', is_approved=True)
+        profile = UserProfile.objects.create(user=user, role='evaluator', is_approved=True)
         for query in ('Distinctive', 'rolesearch@test.com'):
             response = self.client.get(reverse('admin_manage_users'), {'q': query})
             self.assertEqual(list(response.context['users']), [profile])
@@ -342,19 +232,19 @@ class AdminCreationStateTests(TestCase):
     def test_admin_added_user_is_approved_and_can_reach_dashboard(self):
         from django.urls import reverse
         self.client.post(reverse('admin_user_add'), dict(first_name='New', last_name='Mentor',
-            email='newmentor@christuniversity.in', role='faculty_mentor', is_active='1'))
+            email='newmentor@christuniversity.in', role='evaluator', is_active='1'))
         user = User.objects.get(email='newmentor@christuniversity.in')
         self.assertTrue(user.profile.is_active)
         self.assertTrue(user.profile.is_approved)
         self.client.force_login(user)
-        self.assertRedirects(self.client.get(reverse('dashboard')), reverse('mentor_dashboard'))
+        self.assertRedirects(self.client.get(reverse('dashboard')), reverse('evaluator_dashboard'))
 
     def test_edit_does_not_approve_existing_google_registration(self):
         from .forms import UserForm
         user = User.objects.create_user('pendingedit', 'pendingedit@test.com')
         UserProfile.objects.create(user=user, role='student', is_approved=False)
         form = UserForm(dict(first_name='Pending', last_name='Account', email=user.email,
-                             role='unassigned', is_active='1'), instance=user)
+                             role='evaluator', is_active='1'), instance=user)
         self.assertTrue(form.is_valid(), form.errors)
         form.save()
         user.profile.refresh_from_db()
@@ -394,7 +284,7 @@ class AdminCreationStateTests(TestCase):
         CustomUserAdmin(User, admin.site).save_model(RequestFactory().post('/admin/'), user, None, False)
         self.assertTrue(user.profile.is_approved)
         self.assertTrue(user.profile.is_active)
-        self.assertEqual(user.profile.role, 'unassigned')
+        self.assertEqual(user.profile.role, 'evaluator')
 
     def test_new_google_registration_still_pending(self):
         from allauth.socialaccount.models import SocialAccount
@@ -414,7 +304,7 @@ class FormErrorResponseTests(TestCase):
         from django.urls import reverse
         from django.contrib.messages import get_messages
         data = {'first_name': 'Preserved', 'last_name': 'Name', 'email': 'invalid-email',
-                'phone_number': '123', 'role': 'faculty_mentor', 'is_active': '1'}
+                'phone_number': '123', 'role': 'evaluator', 'is_active': '1'}
         response = self.client.post(reverse('admin_user_add'), data, **self.headers)
         self.assertEqual(response.status_code, 400)
         self.assertIn('email', response.json()['errors'])
@@ -425,10 +315,10 @@ class FormErrorResponseTests(TestCase):
     def test_invalid_edit_does_not_modify_existing_user(self):
         from django.urls import reverse
         user = User.objects.create_user('editvalidation', 'editvalidation@test.com', first_name='Original')
-        profile = UserProfile.objects.create(user=user, role='faculty_mentor', is_approved=True)
+        profile = UserProfile.objects.create(user=user, role='evaluator', is_approved=True)
         response = self.client.post(reverse('admin_user_edit', args=[profile.pk]), {
             'first_name': 'Unsaved', 'last_name': 'Name', 'email': user.email,
-            'phone_number': '123', 'role': 'faculty_mentor', 'is_active': '1',
+            'phone_number': '123', 'role': 'evaluator', 'is_active': '1',
         }, **self.headers)
         self.assertEqual(response.status_code, 400)
         self.assertIn('phone_number', response.json()['errors'])
@@ -438,7 +328,7 @@ class FormErrorResponseTests(TestCase):
     def test_non_ajax_invalid_form_remains_bound(self):
         from django.urls import reverse
         response = self.client.post(reverse('admin_user_add'), {
-            'first_name': 'Preserved', 'last_name': 'Name', 'email': 'invalid', 'role': 'faculty_mentor',
+            'first_name': 'Preserved', 'last_name': 'Name', 'email': 'invalid', 'role': 'evaluator',
         })
         self.assertEqual(response.status_code, 400)
         self.assertTrue(response.context['form'].is_bound)
@@ -469,11 +359,11 @@ class FormErrorResponseTests(TestCase):
     def test_role_change_toast_preserves_old_and_new_roles(self):
         from django.urls import reverse
         user = User.objects.create_user('roletoast', 'roletoast@test.com')
-        UserProfile.objects.create(user=user, role='faculty_mentor', is_approved=True)
-        response = self.client.post(reverse('admin_update_user_role', args=[user.pk]), {'role': 'hod'}, **self.headers)
+        UserProfile.objects.create(user=user, role='evaluator', is_approved=True)
+        response = self.client.post(reverse('admin_update_user_role', args=[user.pk]), {'role': 'admin'}, **self.headers)
         self.assertEqual(response.status_code, 200)
         page = self.client.get(response.json()['redirect_url'])
-        self.assertContains(page, 'from Faculty Mentor to HoD/Coordinator')
+        self.assertContains(page, 'from Faculty Evaluator to Admin')
         self.assertContains(page, 'data-ims-message')
         following = self.client.get(response.json()['redirect_url'])
         self.assertNotContains(following, 'from Faculty Mentor to HoD/Coordinator')
@@ -481,7 +371,7 @@ class FormErrorResponseTests(TestCase):
     def test_admin_user_view_details_and_access_control(self):
         from django.urls import reverse
         user = User.objects.create_user('detailuser', 'detailuser@test.com', first_name='Selected')
-        profile = UserProfile.objects.create(user=user, role='faculty_mentor', is_approved=True)
+        profile = UserProfile.objects.create(user=user, role='evaluator', is_approved=True)
         url = reverse('admin_user_detail', args=[profile.pk])
         detail = self.client.get(url)
         self.assertEqual(detail.json()['name'], 'Selected')
@@ -549,12 +439,12 @@ class StudentAndApprovalWorkflowTests(TestCase):
         from django.urls import reverse
         self.client.force_login(self.user)
         response = self.client.post(reverse('student_internship_edit', args=[self.internship.pk]), {
-            'organisation': str(self.organisation.pk), 'internship_type': 'additional', 'internship_number': 'Extra',
+            'organisation_name': self.organisation.name, 'internship_type': 'additional', 'internship_number': 'Extra',
             'start_date': '2026-06-02', 'end_date': '2026-06-30', 'mode': 'offline', 'completion_status': 'completed',
         })
         self.assertEqual(response.status_code, 302)
         self.internship.refresh_from_db()
-        self.assertEqual(self.internship.verification_status, 'submitted')
+        self.assertEqual(self.internship.verification_status, 'resubmitted')
         self.assertEqual(self.internship.completion_status, 'completed')
         self.assertIsNone(self.internship.verified_by)
 
@@ -582,7 +472,7 @@ class StudentAndApprovalWorkflowTests(TestCase):
         from django.urls import reverse
         self.client.force_login(self.admin)
         for name, title in [('admin_student_profile', 'Personal &amp; Academic Details'),
-                            ('admin_student_internships', 'Mentor Verification Status')]:
+                            ('admin_student_internships', 'Faculty Verification Status')]:
             url = reverse(name, args=[self.student.pk])
             response = self.client.get(url)
             self.assertEqual(response.status_code, 200)
@@ -668,12 +558,12 @@ class StudentAndApprovalWorkflowTests(TestCase):
         self.client.force_login(self.admin)
         self.assertEqual(self.client.post(reverse('admin_pending_user_decision', args=[user.pk]), {'action': 'faculty'}).status_code, 302)
         user.refresh_from_db()
-        self.assertEqual(user.profile.role, 'unassigned')
+        self.assertEqual(user.profile.role, 'evaluator')
         self.assertTrue(user.profile.can_login())
         self.assertFalse(Student.objects.filter(user=user).exists())
         self.assertContains(self.client.get(reverse('admin_manage_users')), user.email)
         self.client.force_login(user)
-        self.assertRedirects(self.client.get(reverse('dashboard')), reverse('profile'))
+        self.assertRedirects(self.client.get(reverse('dashboard')), reverse('evaluator_dashboard'))
 
     def test_student_approval_creates_student_and_reject_preserves_account(self):
         from django.urls import reverse

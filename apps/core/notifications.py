@@ -28,7 +28,7 @@ def send_notification(recipient, title, message, notification_type='info', link=
         logger.info(f"Notification: {title} - {message} (to {recipient})")
 
 
-def send_bulk_notification(recipients, title, message, notification_type='info'):
+def send_bulk_notification(recipients, title, message, notification_type='info', link=None):
     """Send notification to multiple users"""
     if Notification and recipients:
         try:
@@ -40,7 +40,8 @@ def send_bulk_notification(recipients, title, message, notification_type='info')
                             recipient=recipient,
                             title=title,
                             message=message,
-                            notification_type=notification_type
+                            notification_type=notification_type,
+                            link=link or '',
                         )
                     )
             if notifications:

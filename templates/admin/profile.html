@@ -118,12 +118,12 @@
                     <div class="modal-form-alert d-none"></div>
                     <div class="mb-3">
                         <label class="form-label">Email</label>
-                        <input type="email" class="form-control" value="{{ user.email }}" readonly>
+                        <input type="email" class="form-control bg-body-secondary text-muted" value="{{ user.email }}" readonly disabled>
                         <small class="text-muted">Email is managed through Google login.</small>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Role</label>
-                        <input type="text" class="form-control" value="{{ user.profile.get_role_display }}" readonly>
+                        <input type="text" class="form-control bg-body-secondary text-muted" value="{{ user.profile.get_role_display }}" readonly disabled>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">First Name</label>

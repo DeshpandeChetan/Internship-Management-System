@@ -79,7 +79,7 @@ def delete_preserving_history(record):
                 profile_reference = _history_reference(record, user_id=user_reference.pk)
                 _detach(record, reference=profile_reference)
             else:
-                UserProfile.all_objects.create(user=user_reference, role='unassigned', is_active=False,
+                UserProfile.all_objects.create(user=user_reference, role=None, is_active=False,
                     is_approved=False, is_history_reference=True, deleted_at=timezone.now())
         else:
             _detach(record)

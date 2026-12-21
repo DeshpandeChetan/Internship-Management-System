@@ -1,0 +1,6 @@
+{% if user.profile.role == 'admin' or user.profile.role == 'evaluator' %}
+<dl class="row mb-3">{% for slot in internship.evaluator_slots %}
+    <dt class="col-sm-3">Evaluator Slot {{ slot.number }}</dt>
+    <dd class="col-sm-9">{% if slot.evaluator %}{{ slot.evaluator.get_full_name|default:slot.evaluator.email }} <span class="badge bg-secondary">Claimed</span>{% else %}<span class="badge bg-success">Available</span>{% endif %}</dd>
+{% endfor %}</dl>
+{% endif %}

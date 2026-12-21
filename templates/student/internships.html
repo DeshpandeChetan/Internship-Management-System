@@ -99,7 +99,7 @@
                             </span>
                         </td>
                         <td>
-                            <span class="badge bg-{% if internship.verification_status == 'verified' %}success{% elif internship.verification_status == 'submitted' %}info{% elif internship.verification_status == 'draft' %}secondary{% elif internship.verification_status == 'rejected' %}danger{% else %}warning{% endif %}">
+                            <span class="badge bg-{% if internship.verification_status == 'verified' or internship.verification_status == 'approved' %}success{% elif internship.verification_status == 'submitted' or internship.verification_status == 'resubmitted' %}info{% elif internship.verification_status == 'rejected' %}danger{% else %}warning{% endif %}">
                                 {{ internship.get_verification_status_display }}
                             </span>
                         </td>
@@ -167,11 +167,7 @@
                                         <div class="row">
                                             <div class="col-md-6 mb-3">
                                                 <label class="form-label">Organisation *</label>
-                                                <select name="organisation" class="form-select" required>
-                                                    {% for organisation in organisations %}
-                                                    <option value="{{ organisation.id }}" {% if internship.organisation.id == organisation.id %}selected{% endif %}>{{ organisation.name }}</option>
-                                                    {% endfor %}
-                                                </select>
+                                                <input type="text" name="organisation_name" value="{{ internship.organisation.name }}" class="form-control" maxlength="250" required>
                                             </div>
                                             <div class="col-md-6 mb-3">
                                                 <label class="form-label">Internship Type *</label>
@@ -214,30 +210,22 @@
                                                 <input type="date" name="submission_date" value="{{ internship.submission_date|date:'Y-m-d' }}" class="form-control">
                                             </div>
                                             <div class="col-md-6 mb-3">
-                                                <label class="form-label">Completion Status</label>
-                                                <select name="completion_status" class="form-select">
-                                                    {% for status_code, status_label in completion_statuses %}
-                                                    <option value="{{ status_code }}" {% if internship.completion_status == status_code %}selected{% endif %}>{{ status_label }}</option>
-                                                    {% endfor %}
-                                                </select>
-                                            </div>
-                                            <div class="col-md-6 mb-3">
                                                 <label class="form-label">Certificate Upload</label>
-                                                <input type="file" name="certificate_upload" class="form-control" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
+                                                <input type="file" name="certificate_upload" class="form-control" accept=".pdf,application/pdf">
                                                 {% if internship.certificate_upload %}
                                                 <small class="text-muted">Current: <a href="{% url 'internship_document_download' internship.pk 'certificate_upload' %}" target="_blank">Download certificate</a></small>
                                                 {% endif %}
                                             </div>
                                             <div class="col-md-6 mb-3">
                                                 <label class="form-label">Report Upload</label>
-                                                <input type="file" name="report_upload" class="form-control" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
+                                                <input type="file" name="report_upload" class="form-control" accept=".pdf,application/pdf">
                                                 {% if internship.report_upload %}
                                                 <small class="text-muted">Current: <a href="{% url 'internship_document_download' internship.pk 'report_upload' %}" target="_blank">Download report</a></small>
                                                 {% endif %}
                                             </div>
                                             <div class="col-md-6 mb-3">
                                                 <label class="form-label">Other Document</label>
-                                                <input type="file" name="supporting_document" class="form-control" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
+                                                <input type="file" name="supporting_document" class="form-control" accept=".pdf,application/pdf">
                                                 {% if internship.supporting_document %}
                                                 <small class="text-muted">Current: <a href="{% url 'internship_document_download' internship.pk 'supporting_document' %}" target="_blank">Download supporting document</a></small>
                                                 {% endif %}
@@ -301,12 +289,7 @@
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Organisation *</label>
-                            <select name="organisation" class="form-select" required>
-                                <option value="">Select Organisation</option>
-                                {% for organisation in organisations %}
-                                <option value="{{ organisation.id }}">{{ organisation.name }}</option>
-                                {% endfor %}
-                            </select>
+                            <input type="text" name="organisation_name" class="form-control" maxlength="250" placeholder="Organisation name" required>
                         </div>
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Internship Type *</label>
@@ -351,24 +334,16 @@
                             <input type="date" name="submission_date" class="form-control">
                         </div>
                         <div class="col-md-6 mb-3">
-                            <label class="form-label">Completion Status</label>
-                            <select name="completion_status" class="form-select">
-                                {% for status_code, status_label in completion_statuses %}
-                                <option value="{{ status_code }}" {% if status_code == 'pending' %}selected{% endif %}>{{ status_label }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                        <div class="col-md-6 mb-3">
                             <label class="form-label">Certificate Upload</label>
-                            <input type="file" name="certificate_upload" class="form-control" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
+                            <input type="file" name="certificate_upload" class="form-control" accept=".pdf,application/pdf">
                         </div>
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Report Upload</label>
-                            <input type="file" name="report_upload" class="form-control" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
+                            <input type="file" name="report_upload" class="form-control" accept=".pdf,application/pdf">
                         </div>
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Other Document</label>
-                            <input type="file" name="supporting_document" class="form-control" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
+                            <input type="file" name="supporting_document" class="form-control" accept=".pdf,application/pdf">
                         </div>
                         <div class="col-md-12 mb-3">
                             <label class="form-label">Nature of Work</label>
@@ -420,9 +395,6 @@
                             <p><strong>Overlaps Break:</strong> ${data.break_overlap}</p>
                             <p><strong>Nature of Work:</strong> ${data.nature_of_work}</p>
                             <p><strong>Remarks:</strong> ${data.remarks}</p>
-                            <p><strong>Added By:</strong> ${data.created_by}</p>
-                            <p><strong>Last Edited By:</strong> ${data.updated_by}</p>
-                            <p><strong>Verified By:</strong> ${data.verified_by}</p>
                         </div>
                         ${data.overlapping_breaks.length ? `<div class="col-12"><p><strong>Break Details:</strong> ${data.overlapping_breaks.join(', ')}</p></div>` : ''}
                     </div>

@@ -20,14 +20,6 @@
                     <a class="nav-link {% if active_tab == 'admin_dashboard' %}active{% endif %}" href="{% url 'admin_dashboard' %}">
                         <i class="fas fa-chart-line"></i> Dashboard
                     </a>
-                {% elif role == 'hod' %}
-                    <a class="nav-link {% if active_tab == 'hod_dashboard' %}active{% endif %}" href="{% url 'hod_dashboard' %}">
-                        <i class="fas fa-chart-line"></i> Dashboard
-                    </a>
-                {% elif role == 'faculty_mentor' %}
-                    <a class="nav-link {% if active_tab == 'mentor_dashboard' %}active{% endif %}" href="{% url 'mentor_dashboard' %}">
-                        <i class="fas fa-chart-line"></i> Dashboard
-                    </a>
                 {% elif role == 'evaluator' %}
                     <a class="nav-link {% if active_tab == 'evaluator_dashboard' %}active{% endif %}" href="{% url 'evaluator_dashboard' %}">
                         <i class="fas fa-chart-line"></i> Dashboard
@@ -45,6 +37,8 @@
             {% if role == 'admin' %}
             <div class="nav-group">
                 <div class="nav-group-title">Management</div>
+                <a class="nav-link {% if active_tab == 'admin_marks_requests' %}active{% endif %}" href="{% url 'admin_marks_requests' %}"><i class="fas fa-unlock"></i>Marks Edit Requests</a>
+                <a class="nav-link {% if active_tab == 'admin_approvals' %}active{% endif %}" href="{% url 'admin_approvals' %}"><i class="fas fa-check-circle"></i>Internship Approvals</a>
                 
                 <a class="nav-link {% if active_tab == 'admin_users' or active_tab == 'admin_pending_users' %}active{% endif %}" href="{% url 'admin_users' %}">
                     <i class="fas fa-users"></i> Users
@@ -68,9 +62,7 @@
                 <a class="nav-link {% if active_tab == 'admin_internships' %}active{% endif %}" href="{% url 'admin_internships' %}">
                     <i class="fas fa-briefcase"></i> Internships
                 </a>
-                <a class="nav-link {% if active_tab == 'admin_mentor_assignments' %}active{% endif %}" href="{% url 'admin_mentor_assignments' %}">
-                    <i class="fas fa-chalkboard-teacher"></i> Mentor Assignments
-                </a>
+                <a class="nav-link {% if active_tab == 'admin_evaluator_slots' %}active{% endif %}" href="{% url 'admin_evaluator_slots' %}"><i class="fas fa-users"></i>Evaluator Slots</a>
                 <a class="nav-link {% if active_tab == 'admin_breaks' %}active{% endif %}" href="{% url 'admin_breaks' %}">
                     <i class="fas fa-pause"></i> Breaks
                 </a>
@@ -102,80 +94,15 @@
             {% endif %}
 
             <!-- ============================================ -->
-            <!-- HOD MENU -->
-            <!-- ============================================ -->
-            {% if role == 'hod' %}
-            <div class="nav-group">
-                <div class="nav-group-title">Management</div>
-                <a class="nav-link {% if active_tab == 'hod_students' %}active{% endif %}" href="{% url 'hod_students' %}">
-                    <i class="fas fa-user-graduate"></i> Students
-                </a>
-                <a class="nav-link {% if active_tab == 'mentor_assigned_students' %}active{% endif %}" href="{% url 'mentor_assigned_students' %}">
-                    <i class="fas fa-users"></i> My Mentees
-                </a>
-                <a class="nav-link {% if active_tab == 'mentor_all_internships' %}active{% endif %}" href="{% url 'mentor_all_internships' %}">
-                    <i class="fas fa-briefcase"></i> Internships
-                </a>
-                <a class="nav-link {% if active_tab == 'hod_approvals' %}active{% endif %}" href="{% url 'hod_approvals' %}">
-                    <i class="fas fa-check-circle"></i> Approvals
-                </a>
-                <a class="nav-link {% if active_tab == 'evaluator_pending_assessments' %}active{% endif %}" href="{% url 'evaluator_pending_assessments' %}">
-                    <i class="fas fa-pen"></i> Marks Entry
-                </a>
-                <a class="nav-link {% if active_tab == 'evaluator_history' %}active{% endif %}" href="{% url 'evaluator_history' %}">
-                    <i class="fas fa-history"></i> Marks History
-                </a>
-            </div>
-            <div class="nav-group">
-                <div class="nav-group-title">Reports</div>
-                <a class="nav-link {% if active_tab == 'hod_reports' %}active{% endif %}" href="{% url 'hod_reports' %}">
-                    <i class="fas fa-file-alt"></i> Reports
-                </a>
-                <a class="nav-link {% if active_tab == 'hod_consolidated_report' %}active{% endif %}" href="{% url 'hod_consolidated_report' %}">
-                    <i class="fas fa-chart-bar"></i> Consolidated Marks
-                </a>
-            </div>
-            {% endif %}
-
-            <!-- ============================================ -->
-            <!-- FACULTY MENTOR MENU -->
-            <!-- ============================================ -->
-            {% if role == 'faculty_mentor' %}
-            <div class="nav-group">
-                <div class="nav-group-title">Mentoring</div>
-                <a class="nav-link {% if active_tab == 'mentor_assigned_students' %}active{% endif %}" href="{% url 'mentor_assigned_students' %}">
-                    <i class="fas fa-users"></i> My Students
-                </a>
-                <a class="nav-link {% if active_tab == 'mentor_pending_verification' %}active{% endif %}" href="{% url 'mentor_pending_verification' %}">
-                    <i class="fas fa-clock"></i> Pending Verification
-                </a>
-                <a class="nav-link {% if active_tab == 'mentor_all_internships' %}active{% endif %}" href="{% url 'mentor_all_internships' %}">
-                    <i class="fas fa-briefcase"></i> All Internships
-                </a>
-                <a class="nav-link {% if active_tab == 'evaluator_pending_assessments' %}active{% endif %}" href="{% url 'evaluator_pending_assessments' %}">
-                    <i class="fas fa-pen"></i> Marks Entry
-                </a>
-                <a class="nav-link {% if active_tab == 'evaluator_history' %}active{% endif %}" href="{% url 'evaluator_history' %}">
-                    <i class="fas fa-history"></i> Marks History
-                </a>
-            </div>
-            <div class="nav-group">
-                <div class="nav-group-title">Reports</div>
-                <a class="nav-link {% if active_tab == 'mentor_reports' %}active{% endif %}" href="{% url 'report_list' %}">
-                    <i class="fas fa-file-alt"></i> Reports
-                </a>
-                <a class="nav-link {% if active_tab == 'mentor_consolidated_report' %}active{% endif %}" href="{% url 'shared_consolidated_report' %}">
-                    <i class="fas fa-chart-bar"></i> Consolidated Marks
-                </a>
-            </div>
-            {% endif %}
-
-            <!-- ============================================ -->
             <!-- EVALUATOR MENU -->
             <!-- ============================================ -->
             {% if role == 'evaluator' %}
             <div class="nav-group">
                 <div class="nav-group-title">Assessment</div>
+                <a class="nav-link {% if active_tab == 'faculty_marks_requests' %}active{% endif %}" href="{% url 'faculty_marks_requests' %}"><i class="fas fa-unlock"></i>Marks Edit Requests</a>
+                <a class="nav-link {% if active_tab == 'evaluator_students' %}active{% endif %}" href="{% url 'evaluator_students' %}"><i class="fas fa-users"></i>All Students</a>
+                <a class="nav-link {% if active_tab == 'evaluator_pending_verification' %}active{% endif %}" href="{% url 'evaluator_pending_verification' %}"><i class="fas fa-clock"></i>Pending Verification</a>
+                <a class="nav-link {% if active_tab == 'evaluator_all_internships' %}active{% endif %}" href="{% url 'evaluator_all_internships' %}"><i class="fas fa-briefcase"></i>Available Internships</a>
                 <a class="nav-link {% if active_tab == 'evaluator_pending_assessments' %}active{% endif %}" href="{% url 'evaluator_pending_assessments' %}">
                     <i class="fas fa-tasks"></i> Pending Assessments
                 </a>
@@ -205,9 +132,6 @@
                 </a>
                 <a class="nav-link {% if active_tab == 'student_breaks' %}active{% endif %}" href="{% url 'student_breaks' %}">
                     <i class="fas fa-pause"></i> My Breaks
-                </a>
-                <a class="nav-link {% if active_tab == 'my_mentor' %}active{% endif %}" href="{% url 'my_mentor' %}">
-                    <i class="fas fa-chalkboard-teacher"></i> My Mentor
                 </a>
                 <a class="nav-link {% if active_tab == 'my_marks' %}active{% endif %}" href="{% url 'my_marks' %}">
                     <i class="fas fa-star"></i> My Marks

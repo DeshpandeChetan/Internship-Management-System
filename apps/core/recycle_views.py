@@ -15,7 +15,7 @@ from .permanent_deletion import delete_preserving_history
 RECORD_TYPES = {model._meta.model_name: model for model in (
     UserProfile, domain.Department, domain.Programme, domain.Batch, domain.Student,
     domain.Organisation, domain.InternshipRecord, domain.BreakRecord,
-    domain.MentorAssignment, domain.AssessmentComponent, domain.AssessmentMarks,
+    domain.AssessmentComponent, domain.AssessmentMarks,
     domain.AssessmentConfiguration,
 )}
 

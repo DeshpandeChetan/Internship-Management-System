@@ -27,15 +27,15 @@
                         <td>{{ internship.organisation.name }}</td>
                         <td>{{ internship.start_date|date:"d M Y" }} - {{ internship.end_date|date:"d M Y" }}</td>
                         <td>
-                            <form method="post" action="{% url 'hod_approve' internship.id %}" style="display:inline;">
+                            <form method="post" action="{% url 'admin_approve_internship' internship.id %}" style="display:inline;">
                                 {% csrf_token %}
-                                <button type="submit" class="btn btn-sm btn-success">
+                                <button type="submit" class="btn btn-sm btn-success" data-ims-confirm="Approve internship completion?">
                                     <i class="fas fa-check"></i> Approve
                                 </button>
                             </form>
-                            <form method="post" action="{% url 'hod_reject' internship.id %}" style="display:inline;">
+                            <form method="post" action="{% url 'admin_reject_internship' internship.id %}" style="display:inline;">
                                 {% csrf_token %}
-                                <button type="submit" class="btn btn-sm btn-danger">
+                                <button type="button" class="btn btn-sm btn-danger" data-internship-decision="rejected">
                                     <i class="fas fa-times"></i> Reject
                                 </button>
                             </form>
@@ -53,6 +53,7 @@
 </div>
 
 {% block extra_js %}
+{% include 'includes/internship_decision.html' %}
 <script>
     $(document).ready(function() {
         $('#approvalsTable').DataTable();

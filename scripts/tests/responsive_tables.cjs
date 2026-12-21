@@ -13,8 +13,10 @@ const sharedCSS = read('static/css/responsive-tables.css');
 const sharedJS = read('static/js/responsive-tables.js');
 const baseCSS = read('templates/layout/base.html').match(/<style>([\s\S]*?)<\/style>/)[1];
 const pages = ['admin/breaks.html', 'admin/users.html', 'student/internships.html',
-    'mentor/students.html', 'evaluator/pending_assessments.html', 'hod/students.html',
-    'hod/consolidated_report.html']; // Coordinator uses the HoD views/templates.
+    'admin/marks_requests.html', 'evaluator/marks_requests.html',
+    'evaluator/internship_pool.html',
+    'evaluator/verification_students.html', 'evaluator/pending_assessments.html', 'admin/students.html',
+    'admin/consolidated_report.html']; // Shared screens for the three current roles.
 
 (async () => {
     const browser = await chromium.launch({ executablePath: process.env.IMS_BROWSER_PATH || undefined });

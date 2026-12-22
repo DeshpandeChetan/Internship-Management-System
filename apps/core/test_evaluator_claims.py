@@ -191,7 +191,7 @@ class EvaluatorSlotMigrationTests(TransactionTestCase):
     def test_existing_marks_documents_and_edit_history_survive_with_empty_slots(self):
         connection = connections['default']
         old = [('authentication', '0011_three_role_structure'), ('core', '0014_assessmentcomponent_is_history_reference_and_more')]
-        new = [('authentication', '0011_three_role_structure'), ('core', '0017_internship_submission_workflow')]
+        new = [('authentication', '0011_three_role_structure'), ('core', '0018_internship_and_break_types')]
         executor = MigrationExecutor(connection)
         executor.migrate(old)
         try:

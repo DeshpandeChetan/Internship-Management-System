@@ -34,9 +34,7 @@ def break_overlapping_internships(break_record):
 
 
 def student_break_form(*args, student=None, **kwargs):
-    form = BreakForm(*args, **kwargs)
-    if student:
-        form.instance.student = student
+    form = BreakForm(*args, student=student, **kwargs)
     return form
 
 

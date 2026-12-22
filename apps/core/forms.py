@@ -435,7 +435,7 @@ class InternshipForm(forms.ModelForm):
                 internship_type='regular'
             ).exclude(pk=self.instance.pk).count()
             if regular_count >= 8:
-                self.add_error('internship_type', "Only eight regular internships are supported per student. Use Additional or Repeated if required.")
+                self.add_error('internship_type', "The required number of regular internships has already been recorded.")
 
         if student and internship_type == 'assessment':
             duplicate = InternshipRecord.objects.filter(
@@ -516,6 +516,26 @@ class BreakForm(forms.ModelForm):
             'remarks': forms.Textarea(attrs={'rows': 2, 'class': 'form-control'}),
         }
     
+    def __init__(self, *args, **kwargs):
+        student = kwargs.pop('student', None)
+        super().__init__(*args, **kwargs)
+        if student:
+            self.instance.student = student
+        student = getattr(self.instance, 'student', None)
+        if student:
+            from .break_rules import break_periods
+            periods = break_periods(student)
+            self.fields['break_type'].choices = [('', '---------')] + [
+                choice for choice in BreakRecord.BREAK_TYPES if choice[0] in periods]
+            attrs = self.fields['break_type'].widget.attrs
+            attrs['data-programme-start'] = student.degree_start_date.isoformat() if student.degree_start_date else ''
+            attrs['data-programme-end'] = student.degree_end_date.isoformat() if student.degree_end_date else ''
+            for name in ('start_date', 'end_date'):
+                if student.degree_start_date:
+                    self.fields[name].widget.attrs['min'] = student.degree_start_date.isoformat()
+                if student.degree_end_date:
+                    self.fields[name].widget.attrs['max'] = student.degree_end_date.isoformat()
+
     def clean(self):
         cleaned_data = super().clean()
         start_date = cleaned_data.get('start_date')

@@ -20,8 +20,8 @@ class InternshipAcademicPeriodTests(TestCase):
 
     def form(self, start, end, **changes):
         from .student_views import student_internship_form
-        data = dict(organisation_name=self.organisation.name, internship_type='additional',
-                    internship_number='Extra', start_date=start.isoformat(), end_date=end.isoformat(),
+        data = dict(organisation_name=self.organisation.name, internship_type='regular',
+                    internship_number='1', start_date=start.isoformat(), end_date=end.isoformat(),
                     mode='offline', completion_status='pending')
         data.update(changes)
         return student_internship_form(data, student=self.student)
@@ -431,7 +431,7 @@ class StudentAndApprovalWorkflowTests(TestCase):
         self.organisation = Organisation.objects.create(name='Flow Org', organisation_type='company')
         from .models import InternshipRecord
         self.internship = InternshipRecord.objects.create(student=self.student, created_by=self.user,
-            organisation=self.organisation, internship_type='additional', internship_number='Extra',
+            organisation=self.organisation, internship_type='regular', internship_number='1',
             start_date=date(2026, 6, 1), end_date=date(2026, 6, 30), verification_status='verified',
             verified_by=self.admin, verified_at=timezone.now(), completion_status='completed')
 
@@ -439,7 +439,7 @@ class StudentAndApprovalWorkflowTests(TestCase):
         from django.urls import reverse
         self.client.force_login(self.user)
         response = self.client.post(reverse('student_internship_edit', args=[self.internship.pk]), {
-            'organisation_name': self.organisation.name, 'internship_type': 'additional', 'internship_number': 'Extra',
+            'organisation_name': self.organisation.name, 'internship_type': 'regular', 'internship_number': '1',
             'start_date': '2026-06-02', 'end_date': '2026-06-30', 'mode': 'offline', 'completion_status': 'completed',
         })
         self.assertEqual(response.status_code, 302)

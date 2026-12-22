@@ -225,7 +225,7 @@ class MarksPermissionMigrationTests(TransactionTestCase):
     def test_legacy_final_marks_and_drafts_with_submission_history_stay_locked(self):
         connection = connections['default']
         old = [('authentication', '0011_three_role_structure'), ('core', '0015_internship_evaluator_slots')]
-        new = [('authentication', '0011_three_role_structure'), ('core', '0017_internship_submission_workflow')]
+        new = [('authentication', '0011_three_role_structure'), ('core', '0018_internship_and_break_types')]
         executor = MigrationExecutor(connection)
         executor.migrate(old)
         try:

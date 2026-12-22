@@ -178,8 +178,6 @@ class InternshipRecord(RecyclableModel):
     INTERNSHIP_TYPES = (
         ('regular', 'Regular Internship'),
         ('assessment', 'Assessment Internship'),
-        ('additional', 'Additional Internship'),
-        ('repeated', 'Repeated Internship'),
     )
     
     COMPLETION_STATUS = (
@@ -252,6 +250,11 @@ class InternshipRecord(RecyclableModel):
             return (self.end_date - self.start_date).days
         return None
 
+    def get_internship_type_display(self):
+        labels = dict(self.INTERNSHIP_TYPES)
+        labels.update({'additional': 'Additional Internship (Historical)', 'repeated': 'Repeated Internship (Historical)'})
+        return labels.get(self.internship_type, self.internship_type)
+
     @property
     def evaluator_slots(self):
         return [
@@ -304,10 +307,8 @@ class InternshipRecord(RecyclableModel):
 
 class BreakRecord(RecyclableModel):
     BREAK_TYPES = (
-        ('academic', 'Academic Break'),
-        ('internship', 'Internship Break'),
-        ('medical', 'Medical Break'),
-        ('other', 'Other'),
+        ('regular', 'Regular Internship Break'),
+        ('assessment', 'Assessment Break'),
     )
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -322,6 +323,17 @@ class BreakRecord(RecyclableModel):
     remarks = models.TextField(blank=True)
     created_on = models.DateTimeField(auto_now_add=True)
     updated_on = models.DateTimeField(auto_now=True)
+
+    def clean(self):
+        super().clean()
+        from .break_rules import validate_break_period
+        validate_break_period(self)
+
+    def get_break_type_display(self):
+        labels = dict(self.BREAK_TYPES)
+        labels.update({'academic': 'Academic Break (Historical)', 'internship': 'Internship Break (Historical)',
+                       'medical': 'Medical Break (Historical)', 'other': 'Other (Historical)'})
+        return labels.get(self.break_type, self.break_type)
     
     def __str__(self):
         return f"{self.student.register_number} - {self.get_break_type_display()}"

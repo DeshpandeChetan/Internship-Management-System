@@ -8,7 +8,7 @@ from django.utils import timezone
 
 class RoleMigrationTests(TransactionTestCase):
     old = [('authentication', '0010_blocked_login_identity'), ('core', '0014_assessmentcomponent_is_history_reference_and_more')]
-    new = [('authentication', '0011_three_role_structure'), ('core', '0017_internship_submission_workflow')]
+    new = [('authentication', '0011_three_role_structure'), ('core', '0018_internship_and_break_types')]
 
     def test_migration_preserves_assignments_status_and_deleted_history(self):
         executor = MigrationExecutor(connection)

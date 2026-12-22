@@ -285,18 +285,6 @@ def calculate_student_internship_progress(student):
                 'description': f'{assessment_duration_months} month assessment internship in fifth year.' if assessment_enabled else 'Not enabled for this programme.',
                 'count': internships.filter(internship_type='assessment').count(),
             },
-            {
-                'label': 'Additional Internship',
-                'value': 'additional',
-                'description': 'Extra internship records where applicable.',
-                'count': additional_count,
-            },
-            {
-                'label': 'Repeated Internship',
-                'value': 'repeated',
-                'description': 'Repeated internship records where applicable.',
-                'count': repeated_count,
-            },
         ],
     }
 

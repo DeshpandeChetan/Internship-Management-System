@@ -1,0 +1,43 @@
+<script>
+(() => {
+    const anniversary = (value, years) => {
+        const [year, month, day] = value.split('-').map(Number);
+        const lastDay = new Date(Date.UTC(year + years, month, 0)).getUTCDate();
+        return new Date(Date.UTC(year + years, month - 1, Math.min(day, lastDay))).toISOString().slice(0, 10);
+    };
+    const previousDay = value => new Date(Date.parse(value + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+    function update(form) {
+        const type = form.elements.break_type;
+        const start = form.elements.start_date;
+        const end = form.elements.end_date;
+        if (!type || !start || !end) return;
+        const source = form.elements.student?.selectedOptions?.[0] || type;
+        const from = source.dataset.programmeStart || form.dataset.programmeStart;
+        const to = source.dataset.programmeEnd || form.dataset.programmeEnd;
+        const configured = from && to && from < to;
+        const fifth = configured ? anniversary(from, 4) : '';
+        for (const option of type.options) {
+            if (!option.value) continue;
+            option.disabled = !configured || (option.value === 'assessment' && to < fifth);
+        }
+        let min = from || '', max = to || '';
+        if (configured && type.value === 'regular') max = [to, previousDay(fifth)].sort()[0];
+        if (configured && type.value === 'assessment') {
+            min = fifth;
+            max = [to, previousDay(anniversary(from, 5))].sort()[0];
+        }
+        for (const input of [start, end]) {
+            input.min = min;
+            input.max = max;
+            input.disabled = !configured || min > max;
+            input.setCustomValidity(!configured ? 'Configure the student programme dates first.' :
+                input.value && (input.value < min || input.value > max) ? 'Select a date within the permitted programme years.' : '');
+        }
+    }
+    document.addEventListener('change', event => {
+        if (['student', 'break_type', 'start_date', 'end_date'].includes(event.target.name) && event.target.form) update(event.target.form);
+    });
+    document.addEventListener('shown.bs.modal', event => event.target.querySelectorAll('form').forEach(update));
+    document.querySelectorAll('select[name="break_type"]').forEach(select => update(select.form));
+})();
+</script>

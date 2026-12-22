@@ -8,7 +8,7 @@ from django.test import TransactionTestCase
 class InternshipStatusMigrationTests(TransactionTestCase):
     def test_legacy_statuses_are_mapped_without_changing_marks_or_documents(self):
         old = [('core', '0016_marks_submission_permissions')]
-        new = [('core', '0017_internship_submission_workflow')]
+        new = [('core', '0018_internship_and_break_types')]
         executor = MigrationExecutor(connection)
         executor.migrate(old)
         try:

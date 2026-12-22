@@ -22,11 +22,11 @@ class InternshipDocumentTests(TestCase):
         self.user = self.student.user
         self.org = Organisation.objects.create(name='Document Organisation', organisation_type='company')
         self.internship = InternshipRecord.objects.create(
-            student=self.student, created_by=self.user, organisation=self.org, internship_type='additional',
-            internship_number='Extra', start_date=date(2026, 6, 1), end_date=date(2026, 6, 30),
+            student=self.student, created_by=self.user, organisation=self.org, internship_type='regular',
+            internship_number='1', start_date=date(2026, 6, 1), end_date=date(2026, 6, 30),
             verification_status='verified', supporting_document=SimpleUploadedFile('original.pdf', b'original document'),
         )
-        self.data = dict(organisation_name=self.org.name, internship_type='additional', internship_number='Extra',
+        self.data = dict(organisation_name=self.org.name, internship_type='regular', internship_number='1',
                          start_date='2026-06-01', end_date='2026-06-30', mode='offline', completion_status='pending')
         self.client.force_login(self.user)
         self.url = reverse('student_internship_edit', args=[self.internship.pk])
@@ -102,9 +102,9 @@ class InternshipDocumentTests(TestCase):
                 self.assertEqual(detail.json()['completion_status'], 'Pending')
 
     def test_add_ignores_student_completion_status(self):
-        for status, label in InternshipRecord.COMPLETION_STATUS:
+        for number, (status, label) in enumerate(InternshipRecord.COMPLETION_STATUS, start=2):
             with self.subTest(status=status):
-                response = self.client.post(reverse('student_internship_add'), {**self.data, 'completion_status': status})
+                response = self.client.post(reverse('student_internship_add'), {**self.data, 'completion_status': status, 'internship_number': str(number)})
                 self.assertEqual(response.status_code, 302)
                 internship = InternshipRecord.objects.filter(student=self.student).latest('created_on')
                 self.assertEqual(internship.completion_status, 'pending')
@@ -141,7 +141,7 @@ class InternshipDocumentTests(TestCase):
 
     def test_manual_organisation_name_creates_and_reuses_without_renaming_existing(self):
         data = {**self.data, 'organisation_name': '  New Student Organisation  '}
-        response = self.client.post(reverse('student_internship_add'), data)
+        response = self.client.post(reverse('student_internship_add'), {**data, 'internship_number': '2'})
         self.assertEqual(response.status_code, 302)
         organisation = Organisation.objects.get(name='New Student Organisation')
         self.assertEqual(organisation.organisation_type, 'other')

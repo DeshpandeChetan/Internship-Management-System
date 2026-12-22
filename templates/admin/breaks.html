@@ -190,11 +190,10 @@
                                     <div class="row">
                                         <div class="col-md-6 mb-3">
                                             <label class="form-label">Break Type *</label>
-                                            <select name="break_type" class="form-select" required>
-                                                <option value="academic" {% if break_record.break_type == 'academic' %}selected{% endif %}>Academic Break</option>
-                                                <option value="internship" {% if break_record.break_type == 'internship' %}selected{% endif %}>Internship Break</option>
-                                                <option value="medical" {% if break_record.break_type == 'medical' %}selected{% endif %}>Medical Break</option>
-                                                <option value="other" {% if break_record.break_type == 'other' %}selected{% endif %}>Other</option>
+                                            <select name="break_type" class="form-select" data-programme-start="{{ break_record.student.degree_start_date|date:'Y-m-d' }}" data-programme-end="{{ break_record.student.degree_end_date|date:'Y-m-d' }}" required>
+                                                <option value="">Select Type</option>
+                                                <option value="regular" {% if break_record.break_type == 'regular' %}selected{% endif %}>Regular Internship Break</option>
+                                                <option value="assessment" {% if break_record.break_type == 'assessment' %}selected{% endif %}>Assessment Break</option>
                                             </select>
                                         </div>
                                         <div class="col-md-6 mb-3">
@@ -292,7 +291,7 @@
                             <select name="student" class="form-select" required>
                                 <option value="">Select Student</option>
                                 {% for student in students %}
-                                <option value="{{ student.id }}">{{ student.register_number }} - {{ student.name }}</option>
+                                <option value="{{ student.id }}" data-programme-start="{{ student.degree_start_date|date:'Y-m-d' }}" data-programme-end="{{ student.degree_end_date|date:'Y-m-d' }}">{{ student.register_number }} - {{ student.name }}</option>
                                 {% endfor %}
                             </select>
                         </div>
@@ -300,10 +299,8 @@
                             <label class="form-label">Break Type *</label>
                             <select name="break_type" class="form-select" required>
                                 <option value="">Select Type</option>
-                                <option value="academic">Academic Break</option>
-                                <option value="internship">Internship Break</option>
-                                <option value="medical">Medical Break</option>
-                                <option value="other">Other</option>
+                                <option value="regular">Regular Internship Break</option>
+                                <option value="assessment">Assessment Break</option>
                             </select>
                         </div>
                         <div class="col-md-6 mb-3">
@@ -344,6 +341,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'includes/break_date_rules.html' %}
 <script>
 function viewBreak(id) {
     fetch(`/dashboard/admin/breaks/${id}/`)

@@ -213,7 +213,7 @@
                                     <h5 class="modal-title"><i class="fas fa-edit me-2"></i>Edit Break</h5>
                                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                                 </div>
-                                <form method="post" action="{% url 'student_break_edit' break_record.id %}" enctype="multipart/form-data" data-modal-ajax="true" novalidate>
+                                <form method="post" action="{% url 'student_break_edit' break_record.id %}" enctype="multipart/form-data" data-modal-ajax="true" data-programme-start="{{ student.degree_start_date|date:'Y-m-d' }}" data-programme-end="{{ student.degree_end_date|date:'Y-m-d' }}" novalidate>
                                     {% csrf_token %}
                                     <div class="modal-body">
                                         <div class="modal-form-alert d-none"></div>
@@ -240,10 +240,9 @@
                                             <div class="col-md-6 mb-3">
                                                 <label class="form-label">Break Type *</label>
                                                 <select name="break_type" class="form-select" required>
-                                                    <option value="academic" {% if break_record.break_type == 'academic' %}selected{% endif %}>Academic Break</option>
-                                                    <option value="internship" {% if break_record.break_type == 'internship' %}selected{% endif %}>Internship Break</option>
-                                                    <option value="medical" {% if break_record.break_type == 'medical' %}selected{% endif %}>Medical Break</option>
-                                                    <option value="other" {% if break_record.break_type == 'other' %}selected{% endif %}>Other</option>
+                                                    <option value="">Select Type</option>
+                                                    <option value="regular" {% if break_record.break_type == 'regular' %}selected{% endif %}>Regular Internship Break</option>
+                                                    <option value="assessment" {% if break_record.break_type == 'assessment' %}selected{% endif %}>Assessment Break</option>
                                                 </select>
                                             </div>
                                             <div class="col-md-6 mb-3">
@@ -379,6 +378,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{% include 'includes/break_date_rules.html' %}
 <script>
 $(document).ready(function() {
     $('#studentBreaksTable').DataTable({

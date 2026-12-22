@@ -459,6 +459,19 @@ Each probe created its own departments, programme, students, staff users and int
 
 ## SRS Change History
 
+### 21 December 2026 - Internship types and programme-bound breaks
+
+**Decision:** New and edited internships offer only Regular Internship and Assessment Internship. New and edited breaks offer only Regular Internship Break (years 1-4) and Assessment Break (year 5).
+
+**Requirements and implementation**
+- Use each student's existing Degree Start Date and Degree End Date as programme boundaries. Both break dates must lie within those dates; missing or invalid programme dates prevent submission until configured.
+- Regular Internship Break must lie entirely before the fourth anniversary of programme start. Assessment Break must lie entirely in the fifth year, bounded by programme end. A break cannot straddle the two periods. Leap-day anniversaries use 28 February in non-leap years.
+- Apply the same server-side validation to Student and Admin forms and model validation. Date pickers enforce programme/type-specific bounds and disable unavailable break types.
+- Retired internship/break codes remain unchanged on historical records, including deleted records, to preserve dates, relationships, marks and unique internship numbers. Display them as historical; do not offer them on Add/Edit. Reclassifying an old record requires choosing a supported type and passing current validation. No automatic conversion, renumbering or deletion of historical records occurs.
+- Internship verification, assessment statuses, overlap/reason rules, permissions and calculations remain unchanged.
+
+**Affected modules:** InternshipRecord and BreakRecord choices (core migration 0018); break-period validation; internship/break forms; Student and Admin break modals/date pickers; internship progress type descriptions; regression tests. This entry records the client decision date, not the implementation date.
+
 ### 19 December 2026 - Two self-claimed evaluators per internship
 
 **Decision:** Replace mentor/mentee and student-to-faculty allocation with independent, internship-level evaluation claims.
